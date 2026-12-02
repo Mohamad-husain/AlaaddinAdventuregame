@@ -1,0 +1,119 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/HowToPlayScreen.gd" id="1"]
+[ext_resource type="Theme" path="res://resources/themes/agrabah_theme.tres" id="2"]
+
+[node name="HowToPlayScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2")
+script = ExtResource("1")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0431373, 0.0627451, 0.129412, 1)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(980, 590)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
+theme_override_font_sizes/font_size = 28
+text = "HOW TO PLAY — ALADDIN: BATTLE OF AGRABAH"
+horizontal_alignment = 1
+
+[node name="Cols" type="HBoxContainer" parent="Center/Panel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 20
+
+[node name="P1Panel" type="PanelContainer" parent="Center/Panel/Margin/VBox/Cols"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="P1Text" type="Label" parent="Center/Panel/Margin/VBox/Cols/P1Panel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "PLAYER 1 CONTROLS
+• Move Left / Right: A / D
+• Jump / Crouch: W / S
+• Light Attack: F
+• Heavy Attack: G
+• Block (75% Reduction): H
+• Special Ability: R (35 Energy)
+• Dash: Left Shift
+• Confirm Selection: Space or E
+• Gamepad 1: D-Pad / Stick + X/Y/B/LB/RB"
+autowrap_mode = 2
+
+[node name="P2Panel" type="PanelContainer" parent="Center/Panel/Margin/VBox/Cols"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="P2Text" type="Label" parent="Center/Panel/Margin/VBox/Cols/P2Panel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "PLAYER 2 CONTROLS
+• Move Left / Right: Left / Right Arrows
+• Jump / Crouch: Up / Down Arrows
+• Light Attack: Numpad 1 (or J)
+• Heavy Attack: Numpad 2 (or K)
+• Block (75% Reduction): Numpad 3 (or L)
+• Special Ability: Numpad 0 (or U)
+• Dash: Right Shift (or / or O)
+• Confirm Selection: Enter
+• Gamepad 2: D-Pad / Stick + X/Y/B/LB/RB"
+autowrap_mode = 2
+
+[node name="RulesPanel" type="PanelContainer" parent="Center/Panel/Margin/VBox/Cols"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RulesText" type="Label" parent="Center/Panel/Margin/VBox/Cols/RulesPanel"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "COMBAT & MATCH RULES
+• Local 1 VS 1 shared-screen duel.
+• Best of 3 Rounds: First fighter to win 2 rounds wins the match!
+• Round Timer: 60 seconds. If time expires, higher HP wins (equal HP = Draw).
+• Health: 100 HP per round.
+• Energy: Regenerates slowly & builds on hits/blocks. Spend 35 Energy + cooldown for Magical Specials.
+• General: Esc = Pause / Back, F11 = Fullscreen."
+autowrap_mode = 2
+
+[node name="BtnBack" type="Button" parent="Center/Panel/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK TO MAIN MENU"

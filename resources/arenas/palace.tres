@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ArenaData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/ArenaData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "palace"
+display_name = "Royal Palace"
+description = "Grand marble courtyard adorned with towering golden pillars, royal silk curtains, and crescent-lit arches."
+scene_path = "res://scenes/arenas/ArenaPalace.tscn"
+preview_path = "res://assets/arenas/palace_preview.png"
+bgm_key = "bgm_palace"
+accent_color = Color(0.447059, 0.968627, 0.917647, 1)
+tile_row = 1

@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/CharacterData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "aladdin"
+display_name = "Aladdin"
+description = "Agile Arabian street adventurer wielding a quick scimitar, wind magic, Sand Dash, and Lamp Energy Burst."
+lore_title = "Agile Arabian Adventurer"
+sprite_sheet_path = "res://assets/characters/aladdin/aladdin_sheet.png"
+portrait_path = "res://assets/characters/aladdin/aladdin_portrait.png"
+theme_color = Color(0.482353, 0.172549, 0.74902, 1)
+accent_color = Color(0.94902, 0.713726, 0.239216, 1)
+p2_alt_tint = Color(0.75, 0.96, 1.0, 1)
+move_speed = 365.0
+back_walk_multiplier = 0.86
+jump_velocity = -780.0
+dash_speed = 760.0
+dash_duration = 0.19
+dash_cooldown = 0.55
+is_floating = false
+max_health = 100.0
+max_energy = 100.0
+light_damage = 8.0
+heavy_damage = 15.0
+special_damage = 22.0
+special_energy_cost = 35.0
+special_cooldown = 1.8
+ability_names = PackedStringArray("Wind Magic", "Sand Dash", "Lamp Energy Burst")
+special_kind = "wind_burst"
+special_sfx_key = "special_wind"
+projectile_frame = 0

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ArenaData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/ArenaData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "desert"
+display_name = "Arabian Desert"
+description = "Moonlit ocean of sweeping sand dunes beneath drifting night clouds, distant peaks, and swirling desert winds."
+scene_path = "res://scenes/arenas/ArenaDesert.tscn"
+preview_path = "res://assets/arenas/desert_preview.png"
+bgm_key = "bgm_desert"
+accent_color = Color(0.94902, 0.713726, 0.239216, 1)
+tile_row = 3

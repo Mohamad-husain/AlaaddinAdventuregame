@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/CharacterData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "genie"
+display_name = "Genie"
+description = "Cheerful blue cosmic spirit adorned with golden cuffs, unleashing Magical Energy Waves, Illusion dashes, and Cosmic Bursts."
+lore_title = "Blue Magical Spirit"
+sprite_sheet_path = "res://assets/characters/genie/genie_sheet.png"
+portrait_path = "res://assets/characters/genie/genie_portrait.png"
+theme_color = Color(0.121569, 0.635294, 1, 1)
+accent_color = Color(1, 0.941176, 0.6, 1)
+p2_alt_tint = Color(0.78, 1.0, 0.82, 1)
+move_speed = 335.0
+back_walk_multiplier = 0.88
+jump_velocity = -770.0
+dash_speed = 730.0
+dash_duration = 0.20
+dash_cooldown = 0.60
+is_floating = true
+max_health = 100.0
+max_energy = 100.0
+light_damage = 8.0
+heavy_damage = 16.0
+special_damage = 24.0
+special_energy_cost = 35.0
+special_cooldown = 1.9
+ability_names = PackedStringArray("Magical Energy Wave", "Illusion", "Cosmic Burst")
+special_kind = "cosmic_wave"
+special_sfx_key = "special_cosmic"
+projectile_frame = 2

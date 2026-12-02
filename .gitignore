@@ -1,0 +1,37 @@
+# Godot generated files
+.godot/
+.import/
+/android/
+
+# Generated builds and exports
+/exports/
+/builds/
+/build/
+*.pck
+*.console.exe
+
+# Local AI models
+*.gguf
+*.gguf.*
+*.bin
+*.safetensors
+
+# NobodyWho native binaries only (keep descriptors, scripts, icons, and UIDs)
+/addons/nobodywho/**/*.dll
+/addons/nobodywho/**/*.so
+/addons/nobodywho/**/*.dylib
+/addons/nobodywho/**/*.pdb
+
+# Temporary files and logs
+*.tmp
+*.log
+*.bak
+
+# Environment secrets
+.env
+.env.local
+
+# OS and local editor state
+.DS_Store
+Thumbs.db
+user_settings.cfg

@@ -1,0 +1,81 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/CreditsScreen.gd" id="1"]
+[ext_resource type="Theme" path="res://resources/themes/agrabah_theme.tres" id="2"]
+
+[node name="CreditsScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2")
+script = ExtResource("1")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0431373, 0.0627451, 0.129412, 1)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(820, 560)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
+theme_override_font_sizes/font_size = 28
+text = "CREDITS & ATTRIBUTIONS"
+horizontal_alignment = 1
+
+[node name="Body" type="Label" parent="Center/Panel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 15
+text = "ALADDIN: BATTLE OF AGRABAH (Phase 1)
+
+UNIVERSITY TEAM ROLES (Group 5)
+• Role 1 – UI/UX Designer: [Team Member 1 Name Placeholder]
+• Role 2 – GDScript Developer: [Team Member 2 Name Placeholder]
+• Role 3 – Multiplayer Architecture Engineer: [Team Member 3 Name Placeholder]
+• Role 4 – AI Integration Engineer: [Team Member 4 Name Placeholder]
+
+TECHNOLOGY & THIRD-PARTY RESOURCES
+• Engine: Godot Engine 4.7.2 Standard (GL Compatibility Renderer) — MIT License
+• Local LLM Plugin: NobodyWho GDExtension v13.0.0 (llama.cpp + godot-rust) — MIT License
+• Language Model: Qwen2.5 Instruct GGUF (Q4_K_M) via Hugging Face — Apache-2.0 License
+• Typography: Cairo Font (Arabic & Latin) via Google Fonts — SIL Open Font License (OFL)
+• Original Sprites, Portraits, Arenas, TileSet & Audio: Procedurally generated for this project (CC0)"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnBack" type="Button" parent="Center/Panel/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK TO MAIN MENU"

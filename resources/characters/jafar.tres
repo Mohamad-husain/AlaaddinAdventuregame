@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/characters/CharacterData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "jafar"
+display_name = "Jafar"
+description = "Cunning sorcerer draped in crimson and obsidian, commanding Shadow Orbs, Mystic Shield, and a sweeping Sandstorm."
+lore_title = "Arabian Fantasy Sorcerer"
+sprite_sheet_path = "res://assets/characters/jafar/jafar_sheet.png"
+portrait_path = "res://assets/characters/jafar/jafar_portrait.png"
+theme_color = Color(0.788235, 0.094118, 0.168627, 1)
+accent_color = Color(0.94902, 0.713726, 0.239216, 1)
+p2_alt_tint = Color(0.85, 0.78, 1.0, 1)
+move_speed = 315.0
+back_walk_multiplier = 0.80
+jump_velocity = -735.0
+dash_speed = 670.0
+dash_duration = 0.21
+dash_cooldown = 0.70
+is_floating = false
+max_health = 100.0
+max_energy = 100.0
+light_damage = 9.0
+heavy_damage = 17.0
+special_damage = 25.0
+special_energy_cost = 35.0
+special_cooldown = 2.1
+ability_names = PackedStringArray("Shadow Orb", "Mystic Shield", "Sandstorm")
+special_kind = "shadow_orb"
+special_sfx_key = "special_shadow"
+projectile_frame = 1

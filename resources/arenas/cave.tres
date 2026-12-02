@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ArenaData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/ArenaData.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "cave"
+display_name = "Cave of Wonders"
+description = "Subterranean vault filled with glittering golden treasures, glowing mystical crystals, and ancient carved stone."
+scene_path = "res://scenes/arenas/ArenaCave.tscn"
+preview_path = "res://assets/arenas/cave_preview.png"
+bgm_key = "bgm_cave"
+accent_color = Color(0.780392, 0.490196, 1, 1)
+tile_row = 2
