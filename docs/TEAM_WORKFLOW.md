@@ -14,7 +14,7 @@
    - NobodyWho GDExtension v13.0.0 installation, GGUF model selection (`Qwen2.5-1.5B-Instruct Q4_K_M`), `AIService.gd`, `GenieAssistant.tscn`, system prompt design, Arabic/English validation, and exported-build AI verification.
 
 ## Git Branching & Protection Rules
-- **`main` branch:** Protected. Direct pushes disabled; merges require Pull Request + at least 1 peer code review.
+- **`master` branch:** Protected. Direct pushes disabled; merges require Pull Request + at least 1 peer code review.
 - **Recommended feature branches:**
   - `feature/ui-ux`
   - `feature/gdscript`

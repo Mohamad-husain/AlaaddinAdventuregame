@@ -1,0 +1,6 @@
+# Optional: offline speech-to-text for the Genie MIC button.
+# Without it the backend still runs and /stt answers 501 "stt_unavailable".
+# The Whisper model (default "small", multilingual, ~480 MB) downloads once on first use into
+# the Hugging Face cache (or GENIE_STT_MODEL_DIR), never into the repository.
+-r requirements.txt
+faster-whisper>=1.1

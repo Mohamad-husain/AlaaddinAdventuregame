@@ -8,9 +8,20 @@ var p2_character_id: String = "jafar"
 var selected_arena_id: String = "marketplace"
 const PLAYER_MODE_SINGLE: int = 1
 const PLAYER_MODE_LOCAL: int = 2
-const COMBAT_AI_IMPLEMENTED: bool = false
+## Player VS AI: P2 is driven by BotController (offline FSM + utility AI, see BotDifficulty).
+const COMBAT_AI_IMPLEMENTED: bool = true
 
 var player_mode: int = PLAYER_MODE_LOCAL
+## "easy", "medium" or "hard"; used only when player_mode == PLAYER_MODE_SINGLE.
+var ai_difficulty: String = BotDifficulty.DEFAULT
+
+
+func set_ai_difficulty(difficulty_id: String) -> void:
+	ai_difficulty = BotDifficulty.normalize(difficulty_id)
+
+
+func is_vs_ai() -> bool:
+	return player_mode == PLAYER_MODE_SINGLE
 
 var last_match_summary: Dictionary = {}
 var player_data_path: String = "user://player_data.json"

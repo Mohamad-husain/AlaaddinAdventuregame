@@ -28,6 +28,8 @@ const ARENA_ART_BAND_FILL_SHADER: Shader = preload("res://shaders/arena_band_fil
 @onready var anim_decor_container: Node2D = $AnimatedDecor
 
 var _geometry_root: Node2D
+## Visible damage zones (lava, sand pit) in world coordinates; read by the VS AI bot to avoid them.
+var hazard_rects: Array[Rect2] = []
 var _environmental_swing_id: int = ENVIRONMENTAL_SWING_START
 var _wind_elapsed := 0.0
 
@@ -58,6 +60,7 @@ func setup_arena(aid: String) -> void:
 	else:
 		_apply_background(background_path, aid, background_path.ends_with("background_full.png"))
 	var platform_rects := _platform_rects_for_arena(aid, layout)
+	hazard_rects.clear()
 	_clear_legacy_tilemaps()
 	# Grid owns static arena cells and derives both TileMapLayers and exact physics geometry from them.
 	Grid.build_arena_data(layout, platform_rects, aid, [ground_layer, env_layer, boundary_layer, decor_layer])
@@ -260,6 +263,7 @@ func _create_crate(rect: Rect2, texture: Texture2D) -> void:
 
 
 func _create_hazard(node_name: String, rect: Rect2, damage: float, hit_label: String, visual_texture: Texture2D) -> void:
+	hazard_rects.append(rect)
 	var area := Area2D.new()
 	area.name = node_name
 	area.position = rect.position + rect.size * 0.5

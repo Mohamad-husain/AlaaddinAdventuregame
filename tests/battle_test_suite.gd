@@ -338,19 +338,21 @@ func _test_all_ui_scenes_instantiate() -> void:
 	var menu := menu_scene.instantiate()
 	add_child(menu)
 	await get_tree().process_frame
-	_assert(menu.get_node("%BtnOnePlayer").disabled and "not implemented" in menu.get_node("%BtnOnePlayer").tooltip_text.to_lower(), "Single Player is visibly unavailable without combat AI")
+	_assert(not menu.get_node("%BtnOnePlayer").disabled and menu.get_node("%BtnOnePlayer").text == "PLAYER VS AI", "Player VS AI is available in the mode dialog")
+	_assert(menu.get_node_or_null("%BtnEasy") != null and menu.get_node_or_null("%BtnMedium") != null and menu.get_node_or_null("%BtnHard") != null, "Easy/Medium/Hard difficulty buttons exist")
 	_assert(not menu.get_node("%BtnTwoPlayers").disabled, "Local Multiplayer remains available")
 	remove_child(menu)
 	menu.queue_free()
 	var old_mode := GameManager.player_mode
 	GameManager.player_mode = GameManager.PLAYER_MODE_SINGLE
 	var battle_scene: PackedScene = load("res://scenes/gameplay/BattleScene.tscn")
-	var unavailable_battle := battle_scene.instantiate()
-	add_child(unavailable_battle)
+	var ai_battle := battle_scene.instantiate()
+	ai_battle.auto_navigate_on_match_end = false
+	add_child(ai_battle)
 	await get_tree().process_frame
-	_assert(unavailable_battle.get("p1_fighter") == null and "AI NOT IMPLEMENTED" in unavailable_battle.get_node("UILayer/BattleHUD").get_node("%AnnouncementLabel").text, "Single Player cannot start a fake local-controller match")
-	remove_child(unavailable_battle)
-	unavailable_battle.queue_free()
+	_assert(ai_battle.get("p1_fighter") != null and ai_battle.p2_fighter.input_controller is BotController and ai_battle.p1_fighter.input_controller is LocalPlayerController, "Player VS AI starts a real match with a bot-controlled P2")
+	remove_child(ai_battle)
+	ai_battle.queue_free()
 	GameManager.player_mode = old_mode
 
 

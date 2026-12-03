@@ -53,7 +53,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
 theme_override_font_sizes/font_size = 26
-text = "GENIE AI ASSISTANT (NOBODYWHO LOCAL LLM)"
+text = "GENIE AI ASSISTANT"
 horizontal_alignment = 1
 
 [node name="BtnClear" type="Button" parent="Margin/RootVBox/TopBar"]
@@ -110,18 +110,47 @@ text = "Model: Checking..."
 horizontal_alignment = 1
 autowrap_mode = 2
 
+[node name="ProviderTitle" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
+theme_override_font_sizes/font_size = 13
+text = "AI PROVIDER"
+horizontal_alignment = 1
+
+[node name="ProviderSelect" type="OptionButton" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+tooltip_text = "Local: offline model on this PC. Online: optional backend server. Auto: Online, then Local, then Offline FAQ."
+
+[node name="BackendStatusLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "Backend: not checked yet"
+horizontal_alignment = 1
+autowrap_mode = 2
+
 [node name="BtnRetry" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-text = "RETRY MODEL / PROMPT"
+text = "RETRY"
 
 [node name="BtnFaqFallback" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 text = "OFFLINE FAQ FALLBACK"
+
+[node name="TtsToggle" type="CheckButton" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Optional: read Genie replies aloud with your system's voices (if installed)."
+text = "Read replies aloud"
 
 [node name="RightChatCol" type="VBoxContainer" parent="Margin/RootVBox/BodyRow"]
 layout_mode = 2
@@ -158,6 +187,29 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Ask the Genie in English or Arabic... (اسأل الجني بالعربية أو الإنجليزية)"
+
+[node name="MicLevel" type="ProgressBar" parent="Margin/RootVBox/BodyRow/RightChatCol/InputRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(60, 12)
+layout_mode = 2
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.01
+show_percentage = false
+
+[node name="MicLang" type="OptionButton" parent="Margin/RootVBox/BodyRow/RightChatCol/InputRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 44)
+layout_mode = 2
+tooltip_text = "Speech language: Auto-detect, English or Arabic"
+
+[node name="BtnMic" type="Button" parent="Margin/RootVBox/BodyRow/RightChatCol/InputRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
+tooltip_text = "Press to speak, press again to finish. The words appear in the box so you can check them before sending."
+text = "MIC"
 
 [node name="BtnStop" type="Button" parent="Margin/RootVBox/BodyRow/RightChatCol/InputRow"]
 unique_name_in_owner = true

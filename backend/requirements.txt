@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2.7
+python-dotenv>=1.0
+# Only needed when GENIE_PROVIDER=gemini (official Google Gen AI SDK, not google-generativeai)
+google-genai>=1.0
+# Only needed when GENIE_PROVIDER=anthropic
+anthropic>=0.70
+# Tests
+pytest>=8.0
+httpx>=0.27

@@ -16,3 +16,10 @@ The source packages did not include creator or license records for the final ill
 - **NobodyWho GDExtension v13.0.0** — MIT License (https://github.com/nobodywho-ooo/nobodywho)
 - **Qwen2.5-1.5B-Instruct GGUF (Q4_K_M)** — Apache-2.0 License (https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
 - **Cairo Font** (`assets/fonts/Cairo-Regular.ttf`) — SIL Open Font License via Google Fonts (https://github.com/google/fonts/tree/main/ofl/cairo)
+
+## Optional Genie backend dependencies (`backend/`, installed locally, not shipped in Git)
+
+- **FastAPI**, **Pydantic**, **Uvicorn**, **python-dotenv** — MIT / MIT / BSD-3-Clause / BSD-3-Clause
+- Tests: **pytest** (MIT), **httpx** (BSD-3-Clause)
+- **google-genai** (Google Gemini SDK) — Apache-2.0; **anthropic** SDK — MIT
+- **faster-whisper** — MIT, with the Whisper `small` model (OpenAI Whisper weights, MIT) downloaded on first use

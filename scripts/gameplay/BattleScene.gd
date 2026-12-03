@@ -26,9 +26,6 @@ func _ready() -> void:
 
 
 func _setup_battle() -> void:
-	if GameManager.player_mode == GameManager.PLAYER_MODE_SINGLE and not GameManager.COMBAT_AI_IMPLEMENTED:
-		call_deferred("_show_single_player_unavailable")
-		return
 	for c in arena_holder.get_children():
 		c.queue_free()
 	for c in fighters_holder.get_children():
@@ -48,8 +45,19 @@ func _setup_battle() -> void:
 
 	var ctrl1 := LocalPlayerController.new()
 	ctrl1.configure(1)
-	var ctrl2 := LocalPlayerController.new()
-	ctrl2.configure(2)
+	# Player VS AI: P2 is a bot, so no P2 keyboard/gamepad controller exists to interfere with it.
+	var ctrl2: FighterInputController
+	if GameManager.is_vs_ai():
+		var bot := BotController.new()
+		bot.name = "BotController"
+		bot.configure_bot(2, GameManager.ai_difficulty)
+		bot.projectile_root = fx_holder
+		bot.hazard_rects = arena_node.hazard_rects
+		ctrl2 = bot
+	else:
+		var local2 := LocalPlayerController.new()
+		local2.configure(2)
+		ctrl2 = local2
 
 	p1_fighter = FIGHTER_SCENE.instantiate() as Fighter
 	p2_fighter = FIGHTER_SCENE.instantiate() as Fighter
@@ -62,6 +70,8 @@ func _setup_battle() -> void:
 	p2_fighter.configure(2, p2_data, ctrl2, mirror)
 	p1_fighter.opponent = p2_fighter
 	p2_fighter.opponent = p1_fighter
+	if GameManager.is_vs_ai() and p2_fighter.player_tag != null:
+		p2_fighter.player_tag.text = "CPU"
 
 	_wire_fighter_signals(p1_fighter)
 	_wire_fighter_signals(p2_fighter)
@@ -74,10 +84,6 @@ func _setup_battle() -> void:
 	var s2 := arena_node.spawn_p2.global_position if arena_node.spawn_p2 else Vector2(944, 576)
 	match_manager.setup_match(p1_fighter, p2_fighter, s1, s2)
 	match_manager.start_match()
-
-
-func _show_single_player_unavailable() -> void:
-	hud.show_announcement("SINGLE PLAYER UNAVAILABLE — COMBAT AI NOT IMPLEMENTED")
 
 
 func _wire_fighter_signals(f: Fighter) -> void:

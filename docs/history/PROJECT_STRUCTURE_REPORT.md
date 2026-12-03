@@ -1,5 +1,7 @@
 # Phase 5 — Project Structure and Organization Report
 
+> Historical record (Phase 5). Statements below that Single Player / combat AI is unavailable are superseded: Player VS AI (Easy/Medium/Hard) now exists; see [README.md](../../README.md).
+
 ## Outcome
 
 The project was organized for team integration with file moves limited to clear responsibility and resource-boundary improvements. The current 119 runtime media files remain under `assets/`; no media or gameplay feature was removed or rewritten. Previous Phase 1–4 reports and asset source notes remain in `docs/`.

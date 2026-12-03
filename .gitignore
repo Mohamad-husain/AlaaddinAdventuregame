@@ -30,6 +30,13 @@
 # Environment secrets
 .env
 .env.local
+backend/.env
+
+# Python backend (virtual env and caches)
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 
 # OS and local editor state
 .DS_Store

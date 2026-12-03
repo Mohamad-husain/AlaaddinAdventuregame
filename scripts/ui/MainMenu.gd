@@ -14,6 +14,11 @@ extends Control
 @onready var btn_one_player: Button = %BtnOnePlayer
 @onready var btn_two_players: Button = %BtnTwoPlayers
 @onready var btn_mode_back: Button = %BtnModeBack
+@onready var difficulty_dialog: PanelContainer = %DifficultyDialog
+@onready var btn_easy: Button = %BtnEasy
+@onready var btn_medium: Button = %BtnMedium
+@onready var btn_hard: Button = %BtnHard
+@onready var btn_difficulty_back: Button = %BtnDifficultyBack
 @onready var btn_settings_open: Button = %BtnSettingsOpen
 @onready var btn_how_to_play: Button = %BtnHowToPlay
 @onready var btn_settings_back: Button = %BtnSettingsBack
@@ -30,11 +35,15 @@ func _ready() -> void:
 	_wire_button(btn_settings, _open_settings_dialog)
 	_wire_button(btn_exit, func(): get_tree().quit())
 	_wire_button(btn_credits, func(): SceneManager.go_to(Constants.ScreenId.CREDITS))
-	btn_one_player.disabled = true
-	btn_one_player.tooltip_text = "Combat opponent AI is not implemented yet."
-	btn_one_player.get_parent().get_node("SinglePlayerSubtitle").text = "Combat AI not implemented yet"
-	_wire_button(btn_two_players, func(): _start_mode(2))
+	btn_one_player.tooltip_text = "Player 1 fights a computer-controlled opponent (offline combat AI)."
+	_wire_button(btn_one_player, _open_difficulty_dialog)
+	_wire_button(btn_two_players, func(): _start_mode(GameManager.PLAYER_MODE_LOCAL))
 	_wire_button(btn_mode_back, _close_dialog)
+	for entry in [[btn_easy, BotDifficulty.EASY, "%EasySubtitle"], [btn_medium, BotDifficulty.MEDIUM, "%MediumSubtitle"], [btn_hard, BotDifficulty.HARD, "%HardSubtitle"]]:
+		var difficulty_id: String = entry[1]
+		(get_node(entry[2]) as Label).text = BotDifficulty.DESCRIPTIONS[difficulty_id]
+		_wire_button(entry[0], func(): _start_vs_ai(difficulty_id))
+	_wire_button(btn_difficulty_back, _back_to_mode_dialog)
 	_wire_button(btn_settings_open, func(): SceneManager.open_settings(Constants.ScreenId.MAIN_MENU))
 	_wire_button(btn_how_to_play, func(): SceneManager.go_to(Constants.ScreenId.HOW_TO_PLAY))
 	_wire_button(btn_settings_back, _close_dialog)
@@ -67,13 +76,34 @@ func _open_mode_dialog() -> void:
 	_show_dialog(mode_dialog, "mode", btn_one_player)
 
 
+func _open_difficulty_dialog() -> void:
+	mode_dialog.visible = false
+	var focus_button := btn_medium
+	match GameManager.ai_difficulty:
+		BotDifficulty.EASY:
+			focus_button = btn_easy
+		BotDifficulty.HARD:
+			focus_button = btn_hard
+	_show_dialog(difficulty_dialog, "difficulty", focus_button)
+
+
+func _back_to_mode_dialog() -> void:
+	difficulty_dialog.visible = false
+	_show_dialog(mode_dialog, "mode", btn_one_player)
+
+
+func _start_vs_ai(difficulty_id: String) -> void:
+	GameManager.set_ai_difficulty(difficulty_id)
+	_start_mode(GameManager.PLAYER_MODE_SINGLE)
+
+
 func _open_settings_dialog() -> void:
 	_show_dialog(settings_dialog, "settings", btn_settings_open)
 
 
 func _show_dialog(dialog: Control, dialog_id: String, first_button: Button) -> void:
 	_active_dialog = dialog_id
-	_modal_return_button = btn_play if dialog_id == "mode" else btn_settings
+	_modal_return_button = btn_settings if dialog_id == "settings" else btn_play
 	modal_shade.visible = true
 	dialog.visible = true
 	dialog.modulate.a = 0.0
@@ -92,6 +122,7 @@ func _close_dialog() -> void:
 		return
 	_active_dialog = ""
 	mode_dialog.visible = false
+	difficulty_dialog.visible = false
 	settings_dialog.visible = false
 	modal_shade.visible = false
 	if is_instance_valid(_modal_return_button):
@@ -155,4 +186,7 @@ func _pulse_button(button: Button) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active_dialog.is_empty() and (event.is_action_pressed("pause_game") or event.is_action_pressed("ui_cancel")):
 		get_viewport().set_input_as_handled()
-		_close_dialog()
+		if _active_dialog == "difficulty":
+			_back_to_mode_dialog()
+		else:
+			_close_dialog()

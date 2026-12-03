@@ -36,7 +36,7 @@ var _displayed_opponent_id := ""
 func _ready() -> void:
 	AudioManager.play_bgm("bgm_menu")
 	header_label.text = "CHOOSE YOUR RIVAL"
-	mode_label.text = "SINGLE PLAYER" if GameManager.player_mode == 1 else "LOCAL DUEL"
+	mode_label.text = ("VS AI — %s" % BotDifficulty.display_name(GameManager.ai_difficulty).to_upper()) if GameManager.is_vs_ai() else "LOCAL DUEL"
 	_apply_panel_style(p1_panel)
 	_apply_panel_style(p2_panel)
 	_wire_button_interactions(btn_back)
@@ -175,7 +175,7 @@ func _refresh_ui() -> void:
 
 	var opponent := _opponents[_selected_index]
 	p2_name_label.text = opponent.display_name.to_upper()
-	p2_role_label.text = "Opponent"
+	p2_role_label.text = "AI Opponent (%s)" % BotDifficulty.display_name(GameManager.ai_difficulty) if GameManager.is_vs_ai() else "Opponent"
 	if _displayed_opponent_id != opponent.id:
 		_configure_preview(p2_preview_sprite, opponent, false, true)
 		_displayed_opponent_id = opponent.id

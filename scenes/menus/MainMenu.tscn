@@ -200,7 +200,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(380, 48)
 layout_mode = 2
 size_flags_horizontal = 4
-text = "SINGLE PLAYER"
+text = "PLAYER VS AI"
 
 [node name="SinglePlayerSubtitle" type="Label" parent="ModeDialog/VBox"]
 custom_minimum_size = Vector2(380, 20)
@@ -208,7 +208,7 @@ layout_mode = 2
 size_flags_horizontal = 4
 theme_override_colors/font_color = Color(0.82, 0.72, 0.56, 1)
 theme_override_font_sizes/font_size = 14
-text = "Fight against AI"
+text = "Fight the computer: Easy, Medium or Hard"
 horizontal_alignment = 1
 
 [node name="BtnTwoPlayers" type="Button" parent="ModeDialog/VBox"]
@@ -228,6 +228,89 @@ text = "Fight against a friend"
 horizontal_alignment = 1
 
 [node name="BtnModeBack" type="Button" parent="ModeDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 32)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="DifficultyDialog" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 11
+custom_minimum_size = Vector2(530, 380)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -265.0
+offset_top = -190.0
+offset_right = 265.0
+offset_bottom = 190.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="DifficultyDialog"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Title" type="Label" parent="DifficultyDialog/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "CHOOSE AI DIFFICULTY"
+horizontal_alignment = 1
+
+[node name="BtnEasy" type="Button" parent="DifficultyDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 46)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "EASY"
+
+[node name="EasySubtitle" type="Label" parent="DifficultyDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 20)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.82, 0.72, 0.56, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+
+[node name="BtnMedium" type="Button" parent="DifficultyDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 46)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "MEDIUM"
+
+[node name="MediumSubtitle" type="Label" parent="DifficultyDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 20)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.82, 0.72, 0.56, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+
+[node name="BtnHard" type="Button" parent="DifficultyDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 46)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "HARD"
+
+[node name="HardSubtitle" type="Label" parent="DifficultyDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 20)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.82, 0.72, 0.56, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+
+[node name="BtnDifficultyBack" type="Button" parent="DifficultyDialog/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(140, 32)
 layout_mode = 2

@@ -1,5 +1,7 @@
 # Test & Quality Assurance Report — Aladdin: Battle of Agrabah
 
+> Historical record (Phases 1–2). Current test commands and results: [README.md](../../README.md#running-tests) and [ROLE4_AI_INTEGRATION.md](../ROLE4_AI_INTEGRATION.md#12-test-results-run-on-2026-12-03-windows-11-rtx-3050). Single Player is now implemented as Player VS AI.
+
 ## Phase 2 Validation (December 3, 2026)
 
 - Godot 4.7.2 Standard with Compatibility renderer. Import/parsing completed after the Phase 2 edits.
