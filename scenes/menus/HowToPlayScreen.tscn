@@ -103,7 +103,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 text = "COMBAT & MATCH RULES
-• Local 1 VS 1 shared-screen duel.
+• Modes: Player VS AI (Easy / Medium / Hard) or Local 1 VS 1 shared-screen duel.
 • Best of 3 Rounds: First fighter to win 2 rounds wins the match!
 • Round Timer: 60 seconds. If time expires, higher HP wins (equal HP = Draw).
 • Health: 100 HP per round.

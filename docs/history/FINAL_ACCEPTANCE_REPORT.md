@@ -1,4 +1,6 @@
-﻿# Phase 6 — Final Acceptance Report
+# Phase 6 — Final Acceptance Report
+
+> Historical record (Phase 6). Statements below that Single Player / combat AI is unavailable are superseded: Player VS AI (Easy/Medium/Hard) now exists; see [README.md](../../README.md) and [ROLE4_AI_INTEGRATION.md](../ROLE4_AI_INTEGRATION.md#15-player-vs-ai-combat-opponent).
 
 **Project:** Aladdin: Battle of Agrabah  
 **Acceptance date:** 2026-12-03  

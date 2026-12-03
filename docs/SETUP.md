@@ -18,10 +18,11 @@ This guide describes the shared project configuration, dependency setup, integra
 Git excludes generated Godot caches and exports, local GGUF model weights, temporary files/secrets, and only native binary formats inside `addons/nobodywho/`. Required Godot UIDs, project source, scenes/resources, and NobodyWho integration/configuration files remain tracked. The repository provides root-level `setup.bat` and `setup.ps1`; there is no `scripts/setup_nobodywho.ps1`. Each teammate obtains the large GGUF model independently; it is never committed. The current working copy has no `.gguf` file.
 - `.gitignore` excludes generated Godot caches/builds/exports, local GGUF weights, temporary files/secrets, and NobodyWho native binaries under `addons/nobodywho/` only.
 - Required Godot `.uid` files and NobodyWho extension configuration remain tracked; the pinned release installer supplies native libraries.
-- Documentation files created: `README.md`, `docs/SETUP.md`, `docs/AI_SETUP.md`, `docs/TEAM_WORKFLOW.md`, `docs/ASSET_CREDITS.md`, `docs/TEST_REPORT.md`.
+- Documentation: see the list at the end of `README.md` (setup, AI setup, Role 4 AI design, backend reference, team workflow, credits, historical reports).
+- The optional Genie backend keeps its secrets in `backend/.env`, which is git-ignored (only `backend/.env.example` with placeholders is tracked), as are `backend/.venv/` and Python caches.
 
 ## Step 4: Team Git Rules
-- See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) for protected `main`, PR reviews, branch names (`feature/ui-ux`, `feature/gdscript`, `feature/multiplayer`, `feature/ai-integration`), and model exclusion rules.
+- See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) for protected `master`, PR reviews, branch names (`feature/ui-ux`, `feature/gdscript`, `feature/multiplayer`, `feature/ai-integration`), and model exclusion rules.
 - Git initialization, remote creation, branch protection, and teammate test commits are manual team tasks.
 
 ## Step 5: NobodyWho Plugin Installation
@@ -31,8 +32,11 @@ Git excludes generated Godot caches and exports, local GGUF model weights, tempo
 - Verified classes in Godot `ClassDB`: `NobodyWho`, `NobodyWhoModel`, `NobodyWhoChat`, `NobodyWhoTokenStream`, `NobodyWhoPrompt`, `NobodyWhoSamplerBuilder`, `NobodyWhoSamplerPresets`.
 
 ## Step 6: GGUF Model Download & Inference Test
-- The configured model is `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, Apache-2.0, expected size `1,117,320,736` bytes), but the current working copy does not contain a `.gguf` file.
-- Do not infer current model inference readiness from earlier test notes. This Phase 2 validation did not download or run a model; the GDScript FAQ fallback remains available. See [AI_SETUP.md](AI_SETUP.md).
+- The configured model is `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, Apache-2.0, expected size `1,117,320,736` bytes). Each machine downloads it into `models/` (never committed); without it the Genie uses its Offline FAQ.
+- Model setup, the optional online backend (Gemini), voice and the AI tests are described in [AI_SETUP.md](AI_SETUP.md). (Phase 2 validation did not download or run a model; later Role 4 runs did, see [ROLE4_AI_INTEGRATION.md](ROLE4_AI_INTEGRATION.md).)
+
+## Step 6b: Optional Genie backend (Python)
+- Python 3.12 FastAPI service in `backend/` for Online AI (mock / Google Gemini) and speech-to-text. Not needed to play. Setup in [AI_SETUP.md](AI_SETUP.md); API in [backend/README.md](../backend/README.md).
 
 ## Step 7: Shared Project Settings
 - Resolution: `1280 × 720`, `canvas_items` stretch mode, `expand` aspect.
@@ -62,5 +66,5 @@ Registered in `project.godot`:
 - Earlier notes describe a two-instance test. It was not rerun during Phase 2; the existing live test verifies local P1/P2 inputs in a single process, not networking or shared-state behavior between instances.
 
 ## Step 11: Windows Export
-- `export_presets.cfg` contains a runnable Windows Desktop x86_64 preset with tools, tests, and model assets excluded.
+- `export_presets.cfg` contains a runnable Windows Desktop x86_64 preset with tools, tests, and model assets excluded. `backend/` (Python, `.env`, `.venv`) contains a `.gdignore`, so Godot never imports or exports it.
 - Export templates, a current export, the exported startup, and the bundled NobodyWho DLL were not verified in Phase 2. Treat the older export claims as historical until a clean export is checked on the integration machine.
