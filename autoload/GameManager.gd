@@ -6,8 +6,21 @@ signal selection_updated
 var p1_character_id: String = "aladdin"
 var p2_character_id: String = "jafar"
 var selected_arena_id: String = "marketplace"
+const PLAYER_MODE_SINGLE: int = 1
+const PLAYER_MODE_LOCAL: int = 2
+const COMBAT_AI_IMPLEMENTED: bool = false
+
+var player_mode: int = PLAYER_MODE_LOCAL
 
 var last_match_summary: Dictionary = {}
+var player_data_path: String = "user://player_data.json"
+var player_data: Dictionary = {
+	"completed_matches": 0,
+	"match_wins": 0,
+	"match_losses": 0,
+	"last_opponent_id": "jafar",
+	"last_arena_id": "marketplace",
+}
 
 var _characters: Dictionary = {}
 var _character_order: Array[String] = ["aladdin", "jafar", "genie", "jasmine"]
@@ -17,6 +30,7 @@ var _arena_order: Array[String] = ["marketplace", "palace", "cave", "desert"]
 
 func _ready() -> void:
 	_load_catalogs()
+	load_player_data()
 	var uargs := OS.get_cmdline_user_args()
 	if "--smoke-test" in uargs or "--smoke-test-ai" in uargs:
 		call_deferred("_run_smoke_test", "--smoke-test-ai" in uargs)
@@ -120,3 +134,54 @@ func set_selected_arena(arena_id: String) -> void:
 
 func set_match_summary(summary: Dictionary) -> void:
 	last_match_summary = summary.duplicate(true)
+
+
+func record_completed_match(summary: Dictionary) -> void:
+	player_data["completed_matches"] = int(player_data.get("completed_matches", 0)) + 1
+	if int(summary.get("winner_player_id", 0)) == 1:
+		player_data["match_wins"] = int(player_data.get("match_wins", 0)) + 1
+	else:
+		player_data["match_losses"] = int(player_data.get("match_losses", 0)) + 1
+	var opponent_id := str(summary.get("p2_character_id", p2_character_id))
+	var arena_id := str(summary.get("arena_id", selected_arena_id))
+	player_data["last_opponent_id"] = opponent_id if _characters.has(opponent_id) else "jafar"
+	player_data["last_arena_id"] = arena_id if _arenas.has(arena_id) else "marketplace"
+	save_player_data()
+
+
+func load_player_data() -> void:
+	player_data = {
+		"completed_matches": 0,
+		"match_wins": 0,
+		"match_losses": 0,
+		"last_opponent_id": "jafar",
+		"last_arena_id": "marketplace",
+	}
+	if not FileAccess.file_exists(player_data_path):
+		return
+	var file := FileAccess.open(player_data_path, FileAccess.READ)
+	if file == null:
+		return
+	var json := JSON.new()
+	var parse_error := json.parse(file.get_as_text())
+	file.close()
+	if parse_error != OK or not json.data is Dictionary:
+		return
+	var parsed: Dictionary = json.data
+	player_data["completed_matches"] = maxi(0, int(parsed.get("completed_matches", 0)))
+	player_data["match_wins"] = maxi(0, int(parsed.get("match_wins", 0)))
+	player_data["match_losses"] = maxi(0, int(parsed.get("match_losses", 0)))
+	var opponent := str(parsed.get("last_opponent_id", "jafar"))
+	var arena := str(parsed.get("last_arena_id", "marketplace"))
+	player_data["last_opponent_id"] = opponent if _characters.has(opponent) else "jafar"
+	player_data["last_arena_id"] = arena if _arenas.has(arena) else "marketplace"
+
+
+func save_player_data() -> bool:
+	var file := FileAccess.open(player_data_path, FileAccess.WRITE)
+	if file == null:
+		push_warning("Unable to save player data: %s" % error_string(FileAccess.get_open_error()))
+		return false
+	file.store_string(JSON.stringify(player_data, "\t"))
+	file.close()
+	return true

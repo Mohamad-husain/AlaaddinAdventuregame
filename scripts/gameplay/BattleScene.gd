@@ -26,6 +26,9 @@ func _ready() -> void:
 
 
 func _setup_battle() -> void:
+	if GameManager.player_mode == GameManager.PLAYER_MODE_SINGLE and not GameManager.COMBAT_AI_IMPLEMENTED:
+		call_deferred("_show_single_player_unavailable")
+		return
 	for c in arena_holder.get_children():
 		c.queue_free()
 	for c in fighters_holder.get_children():
@@ -50,6 +53,8 @@ func _setup_battle() -> void:
 
 	p1_fighter = FIGHTER_SCENE.instantiate() as Fighter
 	p2_fighter = FIGHTER_SCENE.instantiate() as Fighter
+	p1_fighter.add_to_group("arena_fighters")
+	p2_fighter.add_to_group("arena_fighters")
 	fighters_holder.add_child(p1_fighter)
 	fighters_holder.add_child(p2_fighter)
 
@@ -69,6 +74,10 @@ func _setup_battle() -> void:
 	var s2 := arena_node.spawn_p2.global_position if arena_node.spawn_p2 else Vector2(944, 576)
 	match_manager.setup_match(p1_fighter, p2_fighter, s1, s2)
 	match_manager.start_match()
+
+
+func _show_single_player_unavailable() -> void:
+	hud.show_announcement("SINGLE PLAYER UNAVAILABLE — COMBAT AI NOT IMPLEMENTED")
 
 
 func _wire_fighter_signals(f: Fighter) -> void:
@@ -91,6 +100,8 @@ func _wire_match_manager() -> void:
 
 
 func _wire_pause_menu() -> void:
+	hud.settings_requested.connect(_open_settings)
+	hud.pause_requested.connect(_open_pause_menu)
 	pause_overlay.resume_requested.connect(func():
 		pause_overlay.visible = false
 		match_manager.set_paused(false)
@@ -103,6 +114,18 @@ func _wire_pause_menu() -> void:
 		get_tree().paused = false
 		SceneManager.go_to(Constants.ScreenId.MAIN_MENU)
 	)
+
+
+func _open_pause_menu() -> void:
+	if match_manager.state == Constants.MatchState.PLAYING:
+		match_manager.set_paused(true)
+		pause_overlay.open_pause()
+
+
+func _open_settings() -> void:
+	if match_manager.state == Constants.MatchState.PLAYING:
+		match_manager.set_paused(true)
+		pause_overlay.open_settings()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -166,14 +189,13 @@ func _on_spark_requested(world_pos: Vector2, frame_idx: int, label_text: String,
 
 
 func _on_round_ended(_round_num: int, winner_id: int, reason: String) -> void:
-	if winner_id == 0:
-		hud.show_announcement("DRAW ROUND!\n(%s)" % reason)
-	else:
-		hud.show_announcement("PLAYER %d WINS ROUND!\n(%s)" % [winner_id, reason])
+	hud.show_round_result(winner_id, reason)
 
 
-func _on_match_completed(_summary: Dictionary) -> void:
-	hud.show_announcement("MATCH COMPLETE!")
+func _on_match_completed(summary: Dictionary) -> void:
+	var winner_id := str(summary.get("winner_character_id", ""))
+	var winner_data := GameManager.get_character(winner_id)
+	hud.show_match_winner(winner_data.display_name if winner_data != null else "WINNER")
 	if not auto_navigate_on_match_end:
 		return
 	if DisplayServer.get_name() != "headless":

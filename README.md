@@ -1,123 +1,147 @@
-# Aladdin: Battle of Agrabah (Phase 1)
+# Aladdin: Battle of Agrabah
 
-An offline, polished 2D local arcade fighting game built in **Godot 4.7.2 Standard (GL Compatibility)** with **GDScript**, featuring Arabian fantasy aesthetics, four unique fighters, four `TileMapLayer`-powered arenas, and an on-device **Genie AI Assistant** powered by **NobodyWho** and a local quantized **GGUF** language model.
+An offline 2D local arcade fighting game built with **Godot 4.7.2 Standard**, **GDScript**, and the **Compatibility renderer**. Players fight as characters from Agrabah across four arenas, using movement, jumps, attacks, blocks, dashes, and special abilities.
 
----
+## Game overview
 
-## Current Features (Phase 1)
-- **Local 1 VS 1 Gameplay:** Two human players on the same computer sharing one screen with independent `p1_` and `p2_` keyboard controls (plus laptop no-numpad alternatives and optional gamepad support).
-- **Complete Screen Flow:** Splash Screen → Main Menu → Character Selection (independent P1/P2 selection & confirmation) → Arena Selection → VS Loading Screen → Best-of-3 Battle (Round Countdown, 60s Timer, Pause Menu) → Match Result Screen (Rematch / Change Characters / Change Arena / Main Menu).
-- **Four Playable Fighters (`CharacterData` resources + reusable `Fighter.tscn`):**
-  - **Aladdin** — Fast scimitar fighter with *Wind Magic*, *Sand Dash*, and *Lamp Energy Burst*.
-  - **Jafar** — Sorcerer with *Shadow Orb*, *Mystic Shield* (damage reduction aura), and *Sandstorm*.
-  - **Genie** — Floating cosmic spirit with *Magical Energy Wave*, *Illusion* dash, and *Cosmic Burst*.
-  - **Jasmine** — Agile royal fighter with *Wind Spin*, *Royal Magic*, and *Mirage Dash*.
-  - Mirror matches supported with distinct P2 color variants and P1/P2 badges.
-- **Four Fighting Arenas (`ArenaData` resources + `32×32` `TileMapLayer` / `TileSet` + Parallax):**
-  - **Agrabah Marketplace**, **Royal Palace**, **Cave of Wonders**, and **Arabian Desert**.
-- **Genie AI Assistant (100% Offline Local LLM):**
-  - Integrated via **NobodyWho GDExtension v13.0.0** + **Qwen2.5-1.5B-Instruct (Q4_K_M GGUF)**.
-  - Supports **English and Arabic** queries with streaming token output, suggested prompts, chat history, cancellation, and a clearly labeled **Offline FAQ Fallback** if no GGUF file is present.
-- **Audio & Visual Polish:** Hijaz/Maqam background music per menu/arena, SFX on `Master`/`Music`/`SFX` buses, animated health/energy bars, hit sparks, floating combo popups, and optional camera screen shake.
-- **Persistent Settings:** Saved via `ConfigFile` at `user://settings.cfg` (volumes, fullscreen, resolution, screen shake, rebindable keys).
+- **Local Multiplayer:** Two human players can fight on one computer with separate `p1_*` and `p2_*` input maps.
+- **Single Player:** Not currently available. A combat AI opponent/controller has not been implemented. The Genie Assistant is a conversational helper and does not control a fighter.
+- **Fighter roster:** Aladdin is permanently Player 1. The opponent can be Jafar, Genie, or Jasmine. Mirror matches are supported in Local Multiplayer.
+- **Arenas:** Agrabah Marketplace, Royal Palace, Cave of Wonders, and Arabian Desert. Arenas include their own layouts and environmental elements; the Palace has elevated platforms, the Cave has a lava hazard, and the Desert has a moving platform and fall zone.
+- **Match rules:** First fighter to win two rounds wins the match (Best of 3). A drawn round awards neither fighter a win; play continues into sudden-death/extra-round resolution, so a match can exceed three rounds when a draw occurs.
+- **Screen flow:** Splash → Main Menu → Character Selection → Arena Selection → VS Loading → Battle → Match Result. Results offer Rematch, Change Rival, and Main Menu navigation.
+- **Genie Assistant:** Optional NobodyWho integration can answer English and Arabic prompts when its native library and GGUF model are installed. Without the model, the assistant uses its labeled Offline FAQ Fallback. It is not a gameplay opponent.
+- **Persistence:** Settings are saved with `ConfigFile` to `user://settings.cfg`. Completed-match/player summary data is saved as JSON using `FileAccess` under `user://`.
 
----
+## Engine and shared project settings
 
-## Engine, Renderer & Requirements
-- **Godot Version:** `4.7.2.stable.official` (**Standard Edition**, NOT .NET)
-- **Renderer:** `gl_compatibility` (Compatibility renderer)
-- **Default Resolution:** `1280 × 720` (`canvas_items` stretch, `expand` aspect, `Nearest` texture filtering)
-- **Target Frame Rate:** `60 FPS`
+- **Engine:** Godot `4.7.2.stable.official` Standard edition (not .NET/Mono).
+- **Renderer:** Compatibility (`gl_compatibility`).
+- **Design viewport:** `1280 × 720`, `canvas_items` stretch mode, `expand` aspect.
+- **Frame/physics target:** 60 FPS and 60 physics ticks per second.
+- **Filtering:** Linear default for illustrated artwork; intentional pixel art opts into nearest filtering.
+- **Tile data:** Shared `32 × 32` TileSet resource at `resources/tilesets/agrabah_tileset.tres`, with its atlas image in `assets/tilesets/`. Grid-derived TileMapLayers provide arena data; fighter movement and combat use continuous 2D physics.
 
----
+## Keyboard controls
 
-## Player Controls
+| Action | Player 1 | Player 2 primary | Player 2 laptop alternative |
+| --- | --- | --- | --- |
+| Move left / right | `A` / `D` | Left / Right arrows | Left / Right arrows |
+| Jump / crouch | `W` / `S` | Up / Down arrows | Up / Down arrows |
+| Light attack | `F` | Numpad `1` | `J` |
+| Heavy attack | `G` | Numpad `2` | `K` |
+| Block | `H` | Numpad `3` | `L` |
+| Special ability | `R` | Numpad `0` | `U` |
+| Dash | Left Shift | Right Shift | `/` or `O` |
+| Confirm selection | Space or `E` | Enter | Enter |
 
-| Action | Player 1 | Player 2 (Primary) | Player 2 (Laptop / No Numpad) |
-| :--- | :--- | :--- | :--- |
-| Move Left / Right | `A` / `D` | `Left` / `Right` Arrows | `Left` / `Right` Arrows |
-| Jump / Crouch | `W` / `S` | `Up` / `Down` Arrows | `Up` / `Down` Arrows |
-| Light Attack | `F` | `Numpad 1` | `J` |
-| Heavy Attack | `G` | `Numpad 2` | `K` |
-| Block | `H` | `Numpad 3` | `L` |
-| Special Ability | `R` | `Numpad 0` | `U` |
-| Dash | `Left Shift` | `Right Shift` | `/` or `O` |
-| Confirm Selection | `Space` or `E` | `Enter` | `Enter` |
+`Escape` pauses or goes back, `Enter` confirms, and `F11` toggles fullscreen. Gamepad mappings are also present for controller 0 (P1) and controller 1 (P2); keyboard remains the documented default.
 
-- **General:** `Escape` = Pause / Back, `Enter` = Confirm, `F11` = Toggle Fullscreen.
-- **Gamepads:** Controller 0 mapped to P1, Controller 1 mapped to P2.
+## Installation and startup
 
----
+1. Install **Godot 4.7.2 Standard** (not .NET/Mono).
+2. Clone the project or download its source. To clone from PowerShell:
 
-## Installation & Launch Instructions
+   ```powershell
+   git clone https://github.com/Mohamad-husain/AlaaddinAdventuregame.git
+   Set-Location .\AlaaddinAdventuregame
+   ```
 
-### 1. Clone and install Godot
+3. Open `project.godot` in Godot. From a terminal with Godot on `PATH`:
 
-```powershell
-git clone https://github.com/Mohamad-husain/AlaaddinAdventuregame.git
-cd AlaaddinAdventuregame
-```
+   ```powershell
+   godot --editor --path .
+   ```
 
-Install **Godot 4.7.2 Standard** (not .NET). The setup script checks this exact version before installing dependencies.
+4. Press **F5** to run the main scene (`scenes/menus/SplashScreen.tscn`). The project and local multiplayer game do not require the GGUF model.
 
-### 2. Install project dependencies (Windows)
+### Optional Genie Assistant dependencies
 
-Double-click `setup.bat` in the project root. It installs the compatible NobodyWho v13.0.0 Windows native library and the game's Qwen GGUF model, verifies their integrity, and can be run again safely. PowerShell users can run:
+The tracked project contains the NobodyWho extension descriptor/integration, while platform native libraries are installed locally. To install the pinned NobodyWho v13.0.0 native library and Qwen2.5-1.5B-Instruct Q4_K_M model on Windows, run `setup.bat` or `.\setup.ps1` from the project root. On macOS/Linux with PowerShell 7, run `pwsh ./setup.ps1`. The model is about 1.04 GiB; do not run setup if you only need the base game or FAQ fallback. Model weights and native binaries are excluded from Git. See [docs/AI_SETUP.md](docs/AI_SETUP.md) for model setup and troubleshooting.
 
-```powershell
-.\setup.ps1
-```
+## Automated checks
 
-The downloaded binaries and model stay in ignored paths. NobodyWho native libraries exceed GitHub's 100 MiB file limit, and the GGUF model is about 1.04 GiB, so neither belongs in Git. The extension descriptor, UID, GDScript integration, scenes, and project configuration remain tracked.
-
-### 3. Open and run the game
-
-After setup succeeds, open `project.godot` in Godot 4.7.2 Standard and press **F5** (main scene: `res://scenes/menus/SplashScreen.tscn`). Genie AI Assistant finds the model in `models/` automatically. See [docs/AI_SETUP.md](docs/AI_SETUP.md) for testing details.
-
-For macOS/Linux, install Godot 4.7.2 Standard, then run the setup script with PowerShell 7:
+Run the gameplay/setup suite from the project root with Godot 4.7.2:
 
 ```powershell
-pwsh ./setup.ps1
+godot --headless --path . res://tests/BattleTestSuite.tscn
 ```
-The script installs the NobodyWho native library for the current desktop OS/architecture and downloads the pinned model. Both files remain excluded from Git.
 
-### 4. Run a local Windows export
+The current verified baseline is **312 checks, 0 failures**. The suite covers project settings, autoloads, inputs, fighters/animations, TileSet/arena data, combat and match rules, persistence, UI scene instantiation, match results, and the AI fallback boundary.
+
+For runtime input/physics and arena verification, run:
+
 ```powershell
-& ".\exports\windows\AladdinBattleOfAgrabah.exe"
+godot --path . res://tests/LiveWindowVerify.tscn
 ```
-To enable live NobodyWho AI in the exported build, copy `models\qwen2.5-1.5b-instruct-q4_k_m.gguf` into `exports\windows\models\`.
 
----
+For an optional local model inference test (requires the model and native library), use the Godot console executable for your installation:
 
-## Testing Instructions
-- **Automated Gameplay & Setup Suite (186 checks):**
-  ```powershell
-  & "C:\Users\lenovo\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . "res://tests/BattleTestSuite.tscn"
-  ```
-- **Live Windowed Combat & Input Verification:**
-  ```powershell
-  & "C:\Users\lenovo\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" --path . "res://tests/LiveWindowVerify.tscn"
-  ```
-- **Local NobodyWho AI Prompt Test (English + Arabic):**
-  ```powershell
-  & "C:\Users\lenovo\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script "res://tests/test_ai_prompt.gd"
-  ```
+```powershell
+$GodotConsole = "C:\Path\To\Godot_v4.7.2-stable_win64_console.exe"
+& $GodotConsole --headless --path . --script res://tests/test_ai_prompt.gd
+```
 
----
+See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) and [docs/PROJECT_STRUCTURE_REPORT.md](docs/PROJECT_STRUCTURE_REPORT.md) for validation history and the final structure review.
 
-## Project Architecture
-- `autoload/` — `Constants.gd`, `Grid.gd`, `SettingsManager.gd`, `AudioManager.gd`, `AIService.gd`, `GameManager.gd`, `SceneManager.gd`
-- `addons/nobodywho/` — NobodyWho GDExtension v13.0.0
-- `assets/` — Procedural Arabian sprites, portraits, `32×32` tileset, arena parallax layers, VFX, audio, and Cairo font
-- `resources/` — `CharacterData` (`.tres`), `ArenaData` (`.tres`), `agrabah_theme.tres`
-- `scenes/` & `scripts/` — Modular fighters, input controllers (`FighterInputController` / `LocalPlayerController`), arenas (`ArenaBase`), combat (`MagicProjectile`, `HitSpark`), managers (`MatchManager`, `CharacterSelectionManager`, `ArenaSelectionManager`), menus, HUD, and `GenieAssistant`
-- `docs/` — [SETUP.md](docs/SETUP.md), [AI_SETUP.md](docs/AI_SETUP.md), [TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [TEST_REPORT.md](docs/TEST_REPORT.md), [ASSET_CREDITS.md](docs/ASSET_CREDITS.md)
+## Team integration
 
----
+Group 5 role boundaries and the shared branch/review workflow are documented in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md): Role 1 owns UI/UX; Role 2 owns GDScript gameplay and project integration; Role 3 owns multiplayer extensions; Role 4 owns NobodyWho/LLM integration. Preserve `FighterInputController` as the seam for future network controllers. Coordinate shared-file changes through reviewed integration rather than replacing another role's work. Do not commit model weights, `.godot/` cache, exports, or local native binaries.
 
-## Known Limitations & Future Development Phases
-- **Not Implemented in Phase 1 (Planned for Future Phases):**
-  - **Online Multiplayer** (networking protocols, lobby, matchmaking, `NetworkPlayerController`).
-  - **Player VS Bot** (`BotController` AI opponent).
-  - **Voice / TTS Integration** for Genie (deferred beyond Phase 1).
-- Character sprites and audio are original procedural assets designed for Phase 1; final studio art/voice recordings can replace files under `assets/` without code changes.
+## Project structure
+
+```text
+assets/                 Runtime art, audio, fonts, and media source
+  arenas/               Four arena packages and JSON layouts
+  audio/                music/ and sfx/
+  characters/           Fighter art and Genie Assistant legacy sheet
+  effects/ environment/ fonts/ tilesets/ ui/
+autoload/               Registered shared services
+addons/nobodywho/        Third-party plugin files and integration descriptors
+models/                  Optional local GGUF weights (ignored by Git)
+resources/               Reusable .tres configuration data
+  arenas/ characters/ themes/ tilesets/
+scenes/                  Godot scenes grouped by role
+  ai/ arenas/ characters/ combat/ components/ gameplay/ menus/
+scripts/                 GDScript sources, separate from scenes
+  ai/ characters/ combat/ controllers/ gameplay/ managers/ ui/
+shaders/                 Shared Godot shaders
+tests/                   Automated gameplay, persistence, live, and AI checks
+tools/                   Resource build helper
+docs/                    Setup, team workflow, test, credit, and structure reports
+project.godot            Engine settings, input map, main scene, autoloads
+export_presets.cfg       Windows Desktop preset
+default_bus_layout.tres  Shared audio buses
+.gitignore               Generated files, models, exports, and local binaries
+README.md                Project overview and contributor entry point
+```text
+assets/             Game-owned runtime art, audio, font, and tile atlas
+  arenas/           Four arena packages and layout data
+  audio/            music/ and sfx/
+  characters/       Four fighters and the retained Genie Assistant legacy sheet
+  effects/          Combat VFX
+  environment/      Props
+  fonts/            Cairo font
+  tilesets/         Tile atlas source image
+  ui/               backgrounds, buttons, HUD art, icons, logos
+addons/nobodywho/   Third-party extension descriptors/integration files
+autoload/           Shared services, constants, grid, managers
+models/             Local optional GGUF weights (ignored by Git)
+resources/          CharacterData, ArenaData, theme, and TileSet .tres resources
+scenes/             Menus, fighters, arenas, gameplay, combat, AI, components
+scripts/             UI, characters, gameplay, combat, controllers, managers, AI
+shaders/             Shared Godot shaders
+tests/              Automated gameplay, persistence, live, and AI checks
+ tools/              TileSet/resource build helper
+ docs/               Setup, team workflow, test, asset, and structure reports
+project.godot        Engine settings, input map, main scene, autoloads
+export_presets.cfg   Windows Desktop preset
+```
+
+## Known limitations
+
+- No player-versus-bot combat controller or online/networked multiplayer is implemented. Local multiplayer is same-computer only.
+- NobodyWho inference requires its locally installed platform library and GGUF model. The current working copy does not include the model; the FAQ fallback remains available. Do not interpret the assistant as combat AI.
+- Voice/TTS is not implemented.
+- The source/license records for the final illustrated character, arena, and UI artwork were not included with the supplied packages. See [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md); confirm provenance before external distribution.
+- A clean Windows export and a full GUI visual/audio review are not established by the current automated suite. See [docs/SETUP.md](docs/SETUP.md) and [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for verification boundaries.

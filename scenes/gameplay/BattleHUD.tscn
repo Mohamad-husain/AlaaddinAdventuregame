@@ -1,19 +1,20 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/BattleHUD.gd" id="1"]
 [ext_resource type="Theme" path="res://resources/themes/agrabah_theme.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/health_bars/health_frame.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/health_bars/health_fill.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/timer/timer_frame.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/ui/lives/lamp.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/settings_gear.svg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/pause.svg" id="8"]
+
+[sub_resource type="SystemFont" id="BattleSerif"]
+font_names = PackedStringArray("Georgia", "Palatino Linotype", "Book Antiqua", "Times New Roman")
+font_weight = 700
 
 [sub_resource type="StyleBoxFlat" id="StyleHpBg"]
-bg_color = Color(0.05, 0.07, 0.14, 0.92)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.94902, 0.713726, 0.239216, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+bg_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleHpTrail"]
 bg_color = Color(0.95, 0.78, 0.35, 0.85)
@@ -22,12 +23,91 @@ corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleHpFill"]
-bg_color = Color(0.145098, 0.709804, 0.65098, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
+[sub_resource type="StyleBoxTexture" id="StyleHpFill"]
+texture = ExtResource("4")
+texture_margin_left = 22.0
+texture_margin_top = 16.0
+texture_margin_right = 22.0
+texture_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxFlat" id="StyleAnnouncement"]
+bg_color = Color(0.075, 0.035, 0.11, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.91, 0.67, 0.27, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+shadow_color = Color(0.02, 0.01, 0.04, 0.6)
+shadow_size = 18
+shadow_offset = Vector2(0, 7)
+
+[sub_resource type="StyleBoxFlat" id="PortraitFrame"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.075, 0.055, 0.105, 0.9)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.72, 0.55, 0.31, 0.95)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="ActionNormal"]
+bg_color = Color(0.09, 0.055, 0.12, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.63, 0.49, 0.31, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="ActionHover"]
+bg_color = Color(0.24, 0.15, 0.23, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.91, 0.7, 0.39, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="ActionPressed"]
+bg_color = Color(0.39, 0.24, 0.22, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.98, 0.78, 0.45, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="ActionFocus"]
+bg_color = Color(0, 0, 0, 0)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 0.91, 0.72, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
 
 [node name="BattleHUD" type="Control"]
 layout_mode = 3
@@ -44,10 +124,10 @@ script = ExtResource("1")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 128.0
+offset_bottom = 142.0
 grow_horizontal = 2
 theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 14
+theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 24
 
 [node name="TopRow" type="HBoxContainer" parent="TopMargin"]
@@ -60,12 +140,14 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
 [node name="P1PortraitFrame" type="PanelContainer" parent="TopMargin/TopRow/P1Box"]
-custom_minimum_size = Vector2(82, 82)
+custom_minimum_size = Vector2(90, 95)
 layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("PortraitFrame")
 
 [node name="P1Portrait" type="TextureRect" parent="TopMargin/TopRow/P1Box/P1PortraitFrame"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 72)
+custom_minimum_size = Vector2(0, 0)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
@@ -82,30 +164,27 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.447059, 0.968627, 0.917647, 1)
+theme_override_colors/font_color = Color(0.97, 0.86, 0.66, 1)
 theme_override_font_sizes/font_size = 19
-text = "P1 • ALADDIN"
-
-[node name="P1WinsRow" type="HBoxContainer" parent="TopMargin/TopRow/P1Box/P1Bars/P1Header"]
-layout_mode = 2
-theme_override_constants/separation = 6
-alignment = 2
-
-[node name="P1Win1" type="ColorRect" parent="TopMargin/TopRow/P1Box/P1Bars/P1Header/P1WinsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
-layout_mode = 2
-color = Color(0.16, 0.21, 0.35, 1)
-
-[node name="P1Win2" type="ColorRect" parent="TopMargin/TopRow/P1Box/P1Bars/P1Header/P1WinsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
-layout_mode = 2
-color = Color(0.16, 0.21, 0.35, 1)
+theme_override_fonts/font = SubResource("BattleSerif")
+text = "ALADDIN"
 
 [node name="P1HealthStack" type="Control" parent="TopMargin/TopRow/P1Box/P1Bars"]
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
+
+[node name="P1HealthFrame" type="NinePatchRect" parent="TopMargin/TopRow/P1Box/P1Bars/P1HealthStack"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3")
+patch_margin_left = 48.0
+patch_margin_top = 30.0
+patch_margin_right = 48.0
+patch_margin_bottom = 30.0
 
 [node name="P1HealthTrail" type="ProgressBar" parent="TopMargin/TopRow/P1Box/P1Bars/P1HealthStack"]
 unique_name_in_owner = true
@@ -115,10 +194,46 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+offset_left = 22.0
+offset_top = 31.0
+offset_right = -22.0
+offset_bottom = -31.0
 theme_override_styles/background = SubResource("StyleHpBg")
 theme_override_styles/fill = SubResource("StyleHpTrail")
 value = 100.0
 show_percentage = false
+
+[node name="P1WinsRow" type="HBoxContainer" parent="TopMargin/TopRow/P1Box/P1Bars"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="P1Life1" type="TextureRect" parent="TopMargin/TopRow/P1Box/P1Bars/P1WinsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 14)
+layout_mode = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="P1Life2" type="TextureRect" parent="TopMargin/TopRow/P1Box/P1Bars/P1WinsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 14)
+layout_mode = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="P1Life3" type="TextureRect" parent="TopMargin/TopRow/P1Box/P1Bars/P1WinsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 14)
+layout_mode = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
 
 [node name="P1HealthBar" type="ProgressBar" parent="TopMargin/TopRow/P1Box/P1Bars/P1HealthStack"]
 unique_name_in_owner = true
@@ -128,27 +243,59 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+offset_left = 22.0
+offset_top = 31.0
+offset_right = -22.0
+offset_bottom = -31.0
 theme_override_styles/background = SubResource("StyleHpBg")
 theme_override_styles/fill = SubResource("StyleHpFill")
 value = 100.0
 show_percentage = false
 
-[node name="CenterClock" type="PanelContainer" parent="TopMargin/TopRow"]
-custom_minimum_size = Vector2(128, 92)
+[node name="CenterClock" type="Control" parent="TopMargin/TopRow"]
+custom_minimum_size = Vector2(112, 120)
 layout_mode = 2
 
+[node name="TimerFrame" type="TextureRect" parent="TopMargin/TopRow/CenterClock"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+offset_top = 24.0
+texture = ExtResource("5")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
 [node name="VBox" type="VBoxContainer" parent="TopMargin/TopRow/CenterClock"]
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+offset_left = 8.0
+offset_top = 28.0
+offset_right = -8.0
+offset_bottom = -8.0
 alignment = 1
 theme_override_constants/separation = 0
 
-[node name="RoundLabel" type="Label" parent="TopMargin/TopRow/CenterClock/VBox"]
+[node name="RoundLabel" type="Label" parent="TopMargin/TopRow/CenterClock"]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.447059, 0.968627, 0.917647, 1)
-theme_override_font_sizes/font_size = 13
-text = "ROUND 1"
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 22.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.64, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_fonts/font = SubResource("BattleSerif")
+text = "ROUND 1/3"
 horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="TimerLabel" type="Label" parent="TopMargin/TopRow/CenterClock/VBox"]
 unique_name_in_owner = true
@@ -171,34 +318,32 @@ theme_override_constants/separation = 6
 [node name="P2Header" type="HBoxContainer" parent="TopMargin/TopRow/P2Box/P2Bars"]
 layout_mode = 2
 
-[node name="P2WinsRow" type="HBoxContainer" parent="TopMargin/TopRow/P2Box/P2Bars/P2Header"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="P2Win2" type="ColorRect" parent="TopMargin/TopRow/P2Box/P2Bars/P2Header/P2WinsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
-layout_mode = 2
-color = Color(0.16, 0.21, 0.35, 1)
-
-[node name="P2Win1" type="ColorRect" parent="TopMargin/TopRow/P2Box/P2Bars/P2Header/P2WinsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
-layout_mode = 2
-color = Color(0.16, 0.21, 0.35, 1)
-
 [node name="P2Name" type="Label" parent="TopMargin/TopRow/P2Box/P2Bars/P2Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
+theme_override_colors/font_color = Color(0.97, 0.86, 0.66, 1)
 theme_override_font_sizes/font_size = 19
-text = "P2 • JAFAR"
+theme_override_fonts/font = SubResource("BattleSerif")
+text = "JAFAR"
 horizontal_alignment = 2
 
 [node name="P2HealthStack" type="Control" parent="TopMargin/TopRow/P2Box/P2Bars"]
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
+
+[node name="P2HealthFrame" type="NinePatchRect" parent="TopMargin/TopRow/P2Box/P2Bars/P2HealthStack"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3")
+patch_margin_left = 48.0
+patch_margin_top = 30.0
+patch_margin_right = 48.0
+patch_margin_bottom = 30.0
 
 [node name="P2HealthTrail" type="ProgressBar" parent="TopMargin/TopRow/P2Box/P2Bars/P2HealthStack"]
 unique_name_in_owner = true
@@ -208,11 +353,48 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+offset_left = 22.0
+offset_top = 31.0
+offset_right = -22.0
+offset_bottom = -31.0
 theme_override_styles/background = SubResource("StyleHpBg")
 theme_override_styles/fill = SubResource("StyleHpTrail")
 fill_mode = 1
 value = 100.0
 show_percentage = false
+
+[node name="P2WinsRow" type="HBoxContainer" parent="TopMargin/TopRow/P2Box/P2Bars"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_constants/separation = 7
+alignment = 2
+
+[node name="P2Life1" type="TextureRect" parent="TopMargin/TopRow/P2Box/P2Bars/P2WinsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 14)
+layout_mode = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="P2Life2" type="TextureRect" parent="TopMargin/TopRow/P2Box/P2Bars/P2WinsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 14)
+layout_mode = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="P2Life3" type="TextureRect" parent="TopMargin/TopRow/P2Box/P2Bars/P2WinsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 14)
+layout_mode = 2
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
 
 [node name="P2HealthBar" type="ProgressBar" parent="TopMargin/TopRow/P2Box/P2Bars/P2HealthStack"]
 unique_name_in_owner = true
@@ -222,6 +404,10 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+offset_left = 22.0
+offset_top = 31.0
+offset_right = -22.0
+offset_bottom = -31.0
 theme_override_styles/background = SubResource("StyleHpBg")
 theme_override_styles/fill = SubResource("StyleHpFill")
 fill_mode = 1
@@ -229,12 +415,14 @@ value = 100.0
 show_percentage = false
 
 [node name="P2PortraitFrame" type="PanelContainer" parent="TopMargin/TopRow/P2Box"]
-custom_minimum_size = Vector2(82, 82)
+custom_minimum_size = Vector2(90, 95)
 layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("PortraitFrame")
 
 [node name="P2Portrait" type="TextureRect" parent="TopMargin/TopRow/P2Box/P2PortraitFrame"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 72)
+custom_minimum_size = Vector2(0, 0)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
@@ -251,18 +439,105 @@ mouse_filter = 2
 [node name="AnnouncementPanel" type="PanelContainer" parent="CenterAnnouncement"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(420, 96)
+custom_minimum_size = Vector2(520, 158)
 layout_mode = 2
+theme_override_styles/panel = SubResource("StyleAnnouncement")
 
-[node name="AnnouncementLabel" type="Label" parent="CenterAnnouncement/AnnouncementPanel"]
+[node name="AnnouncementStack" type="VBoxContainer" parent="CenterAnnouncement/AnnouncementPanel"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="AnnouncementEyebrow" type="Label" parent="CenterAnnouncement/AnnouncementPanel/AnnouncementStack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.94, 0.88, 1)
+theme_override_font_sizes/font_size = 15
+text = "ROUND RESULT"
+horizontal_alignment = 1
+
+[node name="AnnouncementLabel" type="Label" parent="CenterAnnouncement/AnnouncementPanel/AnnouncementStack"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
-theme_override_font_sizes/font_size = 42
+theme_override_font_sizes/font_size = 38
 text = "FIGHT!"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="AnnouncementDetail" type="Label" parent="CenterAnnouncement/AnnouncementPanel/AnnouncementStack"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.79, 0.91, 1)
+theme_override_font_sizes/font_size = 18
+text = ""
+horizontal_alignment = 1
+
+[node name="ActionButtons" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -92.0
+offset_top = 144.0
+offset_right = -12.0
+offset_bottom = 180.0
+grow_horizontal = 0
+mouse_filter = 1
+theme_override_constants/separation = 8
+
+[node name="SettingsButton" type="Button" parent="ActionButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+focus_mode = 2
+tooltip_text = "MATCH SETTINGS"
+theme_override_styles/normal = SubResource("ActionNormal")
+theme_override_styles/hover = SubResource("ActionHover")
+theme_override_styles/pressed = SubResource("ActionPressed")
+theme_override_styles/focus = SubResource("ActionFocus")
+
+[node name="Icon" type="TextureRect" parent="ActionButtons/SettingsButton"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -11.0
+offset_top = -11.0
+offset_right = 11.0
+offset_bottom = 11.0
+texture = ExtResource("7")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="PauseButton" type="Button" parent="ActionButtons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+focus_mode = 2
+tooltip_text = "PAUSE MATCH"
+theme_override_styles/normal = SubResource("ActionNormal")
+theme_override_styles/hover = SubResource("ActionHover")
+theme_override_styles/pressed = SubResource("ActionPressed")
+theme_override_styles/focus = SubResource("ActionFocus")
+
+[node name="Icon" type="TextureRect" parent="ActionButtons/PauseButton"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -10.0
+offset_top = -10.0
+offset_right = 10.0
+offset_bottom = 10.0
+texture = ExtResource("8")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
 [node name="BottomMargin" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 12
@@ -293,6 +568,7 @@ text = "3 HIT COMBO!"
 
 [node name="P1SpecialStatus" type="Label" parent="BottomMargin/BottomRow/P1EnergyBox"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "SPECIAL [R]: READY!"
@@ -323,6 +599,7 @@ horizontal_alignment = 2
 
 [node name="P2SpecialStatus" type="Label" parent="BottomMargin/BottomRow/P2EnergyBox"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 text = "SPECIAL [0/U]: READY!"

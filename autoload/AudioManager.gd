@@ -8,29 +8,29 @@ var _current_bgm_key: String = ""
 
 const SFX_POOL_SIZE := 10
 const SOUND_PATHS := {
-	"bgm_menu": "res://assets/audio/bgm_menu.wav",
-	"bgm_marketplace": "res://assets/audio/bgm_marketplace.wav",
-	"bgm_palace": "res://assets/audio/bgm_palace.wav",
-	"bgm_cave": "res://assets/audio/bgm_cave.wav",
-	"bgm_desert": "res://assets/audio/bgm_desert.wav",
-	"hover": "res://assets/audio/sfx_hover.wav",
-	"click": "res://assets/audio/sfx_click.wav",
-	"jump": "res://assets/audio/sfx_jump.wav",
-	"land": "res://assets/audio/sfx_land.wav",
-	"dash": "res://assets/audio/sfx_dash.wav",
-	"light_attack": "res://assets/audio/sfx_light_attack.wav",
-	"heavy_attack": "res://assets/audio/sfx_heavy_attack.wav",
-	"hit": "res://assets/audio/sfx_hit.wav",
-	"block": "res://assets/audio/sfx_block.wav",
-	"special_wind": "res://assets/audio/sfx_special_wind.wav",
-	"special_shadow": "res://assets/audio/sfx_special_shadow.wav",
-	"special_cosmic": "res://assets/audio/sfx_special_cosmic.wav",
-	"special_royal": "res://assets/audio/sfx_special_royal.wav",
-	"countdown": "res://assets/audio/sfx_countdown.wav",
-	"fight": "res://assets/audio/sfx_fight.wav",
-	"round_win": "res://assets/audio/sfx_round_win.wav",
-	"match_win": "res://assets/audio/sfx_match_win.wav",
-	"draw": "res://assets/audio/sfx_draw.wav",
+	"bgm_menu": "res://assets/audio/music/bgm_menu.wav",
+	"bgm_marketplace": "res://assets/audio/music/bgm_marketplace.wav",
+	"bgm_palace": "res://assets/audio/music/bgm_palace.wav",
+	"bgm_cave": "res://assets/audio/music/bgm_cave.wav",
+	"bgm_desert": "res://assets/audio/music/bgm_desert.wav",
+	"hover": "res://assets/audio/sfx/sfx_hover.wav",
+	"click": "res://assets/audio/sfx/sfx_click.wav",
+	"jump": "res://assets/audio/sfx/sfx_jump.wav",
+	"land": "res://assets/audio/sfx/sfx_land.wav",
+	"dash": "res://assets/audio/sfx/sfx_dash.wav",
+	"light_attack": "res://assets/audio/sfx/sfx_light_attack.wav",
+	"heavy_attack": "res://assets/audio/sfx/sfx_heavy_attack.wav",
+	"hit": "res://assets/audio/sfx/sfx_hit.wav",
+	"block": "res://assets/audio/sfx/sfx_block.wav",
+	"special_wind": "res://assets/audio/sfx/sfx_special_wind.wav",
+	"special_shadow": "res://assets/audio/sfx/sfx_special_shadow.wav",
+	"special_cosmic": "res://assets/audio/sfx/sfx_special_cosmic.wav",
+	"special_royal": "res://assets/audio/sfx/sfx_special_royal.wav",
+	"countdown": "res://assets/audio/sfx/sfx_countdown.wav",
+	"fight": "res://assets/audio/sfx/sfx_fight.wav",
+	"round_win": "res://assets/audio/sfx/sfx_round_win.wav",
+	"match_win": "res://assets/audio/sfx/sfx_match_win.wav",
+	"draw": "res://assets/audio/sfx/sfx_draw.wav",
 }
 
 
@@ -108,5 +108,3 @@ func play_click() -> void:
 	play_sfx("click", 0.02)
 
 
-func play_button() -> void:
-	play_click()

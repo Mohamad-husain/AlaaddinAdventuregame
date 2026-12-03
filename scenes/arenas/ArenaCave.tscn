@@ -1,10 +1,7 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/gameplay/ArenaBase.gd" id="1"]
-[ext_resource type="TileSet" path="res://assets/tilesets/agrabah_tileset.tres" id="2"]
-[ext_resource type="Texture2D" path="res://assets/arenas/cave_sky.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/arenas/cave_far.png" id="4"]
-[ext_resource type="Texture2D" path="res://assets/arenas/cave_mid.png" id="5"]
+[ext_resource type="TileSet" path="res://resources/tilesets/agrabah_tileset.tres" id="2"]
 
 [node name="ArenaCave" type="Node2D"]
 script = ExtResource("1")
@@ -16,7 +13,6 @@ scroll_scale = Vector2(0.15, 0.1)
 [node name="SkySprite" type="Sprite2D" parent="ParallaxSky"]
 centered = false
 scale = Vector2(2, 2)
-texture = ExtResource("3")
 
 [node name="ParallaxFar" type="Parallax2D" parent="."]
 scroll_scale = Vector2(0.35, 0.2)
@@ -24,7 +20,6 @@ scroll_scale = Vector2(0.35, 0.2)
 [node name="FarSprite" type="Sprite2D" parent="ParallaxFar"]
 centered = false
 scale = Vector2(2, 2)
-texture = ExtResource("4")
 
 [node name="ParallaxMid" type="Parallax2D" parent="."]
 scroll_scale = Vector2(0.6, 0.35)
@@ -32,7 +27,6 @@ scroll_scale = Vector2(0.6, 0.35)
 [node name="MidSprite" type="Sprite2D" parent="ParallaxMid"]
 centered = false
 scale = Vector2(2, 2)
-texture = ExtResource("5")
 
 [node name="AnimatedDecor" type="Node2D" parent="."]
 z_index = 1

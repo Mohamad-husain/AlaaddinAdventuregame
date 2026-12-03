@@ -69,6 +69,31 @@ func _ready() -> void:
 	mm.set_paused(false)
 	print("Pause state & timer freeze ok: ", pause_state_ok and timer_frozen)
 
-	var all_ok := ok_playing and moved_ok and jumped_ok and special_ok and pause_state_ok and timer_frozen
+	var all_arenas_ok := true
+	for arena_id in ["palace", "cave", "desert"]:
+		GameManager.set_selected_arena(arena_id)
+		var next_battle := battle_sc.instantiate()
+		next_battle.set("auto_navigate_on_match_end", false)
+		add_child(next_battle)
+		var next_manager: MatchManager = next_battle.get("match_manager")
+		for _frame in range(280):
+			if next_manager.state == Constants.MatchState.PLAYING:
+				break
+			await get_tree().process_frame
+		var next_arena: ArenaBase = next_battle.get_node("ArenaHolder").get_child(0)
+		var arena_ok := next_manager.state == Constants.MatchState.PLAYING and next_battle.get("p1_fighter") != null and next_battle.get("p2_fighter") != null
+		match arena_id:
+			"palace":
+				arena_ok = arena_ok and next_arena.get_node_or_null("ArenaGeometry/Platform_01") != null
+			"cave":
+				arena_ok = arena_ok and next_arena.get_node_or_null("ArenaGeometry/LavaHazard") != null
+			"desert":
+				arena_ok = arena_ok and next_arena.get_node_or_null("ArenaGeometry/MovingPlatform") is AnimatableBody2D and next_arena.get_node_or_null("ArenaGeometry/DesertFallZone") != null
+		all_arenas_ok = all_arenas_ok and arena_ok
+		print("Arena runtime ready (%s): " % arena_id, arena_ok)
+		next_battle.queue_free()
+		await get_tree().process_frame
+	GameManager.set_selected_arena("marketplace")
+	var all_ok := ok_playing and moved_ok and jumped_ok and special_ok and pause_state_ok and timer_frozen and all_arenas_ok
 	print("LIVE_WINDOW_VERIFY=", "PASS" if all_ok else "FAIL")
 	get_tree().quit(0 if all_ok else 1)

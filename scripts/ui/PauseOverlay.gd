@@ -69,6 +69,11 @@ func open_pause() -> void:
 	call_deferred("_focus_resume")
 
 
+func open_settings() -> void:
+	visible = true
+	_open_inline_settings()
+
+
 func _focus_resume() -> void:
 	if visible and btn_resume != null:
 		btn_resume.grab_focus()

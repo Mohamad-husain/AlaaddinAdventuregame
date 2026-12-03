@@ -1,0 +1,1 @@
+Prototype UI cutouts extracted from generated reference. Transparent PNGs; button labels intentionally removed for native Godot Button text. Logo and ribbon may retain minor edge artifacts. Hover/pressed derived from normal. Keep existing background. Suggested button display 370x62; use StyleBoxTexture with margins or TextureButton plus Label.

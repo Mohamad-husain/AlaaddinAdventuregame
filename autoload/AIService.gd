@@ -135,14 +135,17 @@ func load_model(override_path: String = "") -> bool:
 	var model_cfg := {
 		"use_gpu": true,
 	}
-	var loaded_model = await NobodyWhoModel.create(target_path, model_cfg)
+	# Resolve optional GDExtension classes dynamically so the game can still start
+	# when the native NobodyWho library has not been installed yet.
+	var loaded_model = await ClassDB.class_call_static("NobodyWhoModel", "create", target_path, model_cfg)
 	if loaded_model == null:
 		_is_loading = false
 		_last_error = "Failed to load GGUF model from: %s" % target_path
 		model_load_failed.emit(_last_error)
 		return false
 
-	var sampler = NobodyWhoSamplerBuilder.new().temperature(0.65).top_p(0.9, 1).penalties(64, 1.12, 0.0, 0.0).dist()
+	var sampler_builder: Object = ClassDB.instantiate("NobodyWhoSamplerBuilder")
+	var sampler = sampler_builder.temperature(0.65).top_p(0.9, 1).penalties(64, 1.12, 0.0, 0.0).dist()
 	var chat_cfg := {
 		"system_prompt": GENIE_SYSTEM_PROMPT,
 		"n_ctx": CONTEXT_SIZE,
@@ -154,7 +157,7 @@ func load_model(override_path: String = "") -> bool:
 			"target": 0.6,
 		},
 	}
-	var loaded_chat = await NobodyWhoChat.create(loaded_model, chat_cfg)
+	var loaded_chat = await ClassDB.class_call_static("NobodyWhoChat", "create", loaded_model, chat_cfg)
 	if loaded_chat == null:
 		_is_loading = false
 		_last_error = "Model loaded, but failed to initialize NobodyWhoChat context."

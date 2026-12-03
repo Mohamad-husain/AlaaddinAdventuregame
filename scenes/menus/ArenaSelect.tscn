@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/ArenaSelect.gd" id="1"]
-[ext_resource type="Theme" path="res://resources/themes/agrabah_theme.tres" id="2"]
+[ext_resource type="Theme" path="res://resources/themes/main_menu_theme.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/backgrounds/stage.png" id="3"]
 
 [node name="ArenaSelect" type="Control"]
 layout_mode = 3
@@ -13,14 +14,26 @@ grow_vertical = 2
 theme = ExtResource("2")
 script = ExtResource("1")
 
-[node name="BG" type="ColorRect" parent="."]
+[node name="BG" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.0431373, 0.0627451, 0.129412, 1)
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Tint" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07, 0.045, 0.1, 0.44)
+mouse_filter = 2
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -29,41 +42,42 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 34
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 34
+theme_override_constants/margin_bottom = 16
 
 [node name="VBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="Header" type="Label" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
-theme_override_font_sizes/font_size = 28
-text = "SELECT BATTLE ARENA"
+theme_override_colors/font_color = Color(1, 0.9, 0.64, 1)
+theme_override_font_sizes/font_size = 30
+text = "CHOOSE YOUR ARENA"
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="Center" type="CenterContainer" parent="Margin/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ArenasGrid" type="GridContainer" parent="Margin/VBox/Center"]
+[node name="ArenasGrid" type="GridContainer" parent="Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 18
-theme_override_constants/v_separation = 18
+size_flags_vertical = 3
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 12
 columns = 2
 
 [node name="Footer" type="HBoxContainer" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
+theme_override_constants/separation = 16
 
 [node name="BtnBack" type="Button" parent="Margin/VBox/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 44)
+custom_minimum_size = Vector2(220, 46)
 layout_mode = 2
-text = "BACK TO FIGHTERS"
+text = "BACK"
 
 [node name="Spacer" type="Control" parent="Margin/VBox/Footer"]
 layout_mode = 2
@@ -71,6 +85,6 @@ size_flags_horizontal = 3
 
 [node name="BtnConfirm" type="Button" parent="Margin/VBox/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 44)
+custom_minimum_size = Vector2(250, 46)
 layout_mode = 2
-text = "ENTER ARENA!"
+text = "ENTER ARENA"

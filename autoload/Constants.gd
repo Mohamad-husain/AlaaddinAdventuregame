@@ -10,15 +10,14 @@ const DEFAULT_ENERGY: float = 100.0
 const STARTING_ENERGY: float = 40.0
 const ENERGY_REGEN_PER_SEC: float = 5.5
 const ROUND_DURATION: float = 60.0
-const REQUIRED_ROUND_WINS: int = 2
-const MAX_ROUNDS: int = 3
+const ROUNDS_TO_WIN: int = 2
+const TOTAL_MATCH_ROUNDS: int = 3
 
 # Shared Grid & Arena Physics Configuration
 const TILE_SIZE: int = 32
 const DEFAULT_RESOLUTION := Vector2i(1280, 720)
 const TARGET_FPS: int = 60
 const GRAVITY: float = 1950.0
-const ARENA_GROUND_Y: float = 576.0 # Tile row 18 * 32px
 const ARENA_LEFT_BOUND: float = 64.0
 const ARENA_RIGHT_BOUND: float = 1216.0
 const PLAYER_PUSH_SPACING: float = 54.0
