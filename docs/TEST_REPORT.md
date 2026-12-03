@@ -1,4 +1,16 @@
-# Test & Quality Assurance Report — Aladdin: Battle of Agrabah (Phase 1)
+# Test & Quality Assurance Report — Aladdin: Battle of Agrabah
+
+## Phase 2 Validation (December 3, 2026)
+
+- Godot 4.7.2 Standard with Compatibility renderer. Import/parsing completed after the Phase 2 edits.
+- Baseline automated suite: 255 checks, 14 failures. Failures were obsolete expectations for cleared TileMapLayers, a third round after 2–0, and result-screen background path selection.
+- Post-fix automated suite: 312 checks, 0 failures. Coverage includes all four 2–0/2–1 outcomes, first-to-two termination, tied-round sudden death, four populated Grid-backed arena maps, TileSet terrain/custom data, platform-rise reachability, single-player AI boundary, player persistence recovery, settings persistence, UI scene loading, and local input actions.
+- Cross-process restart probe: **PASS** for volumes, fullscreen, resolution, screen shake, rebinding `p1_jump`, completed-match counters, last opponent, and last arena.
+- Live physics/input suite (headless window backend): **PASS** for simultaneous local P1/P2 controls, movement, jump, special, pause/timer freeze, and runtime arena setup (Marketplace, Palace, Cave, Desert).
+- Not verified in this phase: actual visual inspection (Windows was at its lock screen), multiplayer networking, NobodyWho inference (the local GGUF file is absent), and a clean Windows export.
+- Test save files are removed by the probes and are not project assets.
+
+The remainder of this file records historical Phase 1 test claims. Those results were not rerun or independently verified in Phase 2 and must not be treated as current evidence.
 
 ## Environment Under Test
 - **Godot Version:** `4.7.2.stable.official.ed1daf0bf` (Standard Edition)

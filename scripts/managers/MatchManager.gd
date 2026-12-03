@@ -1,6 +1,6 @@
 class_name MatchManager
 extends Node
-## Reusable Best-of-3 fighting match manager with round timer, countdown, KO/draw handling, and statistics.
+## First-to-two match manager. Drawn rounds score no wins and extend the match until decisive.
 
 signal match_state_changed(new_state: Constants.MatchState)
 signal round_started(round_number: int)
@@ -57,6 +57,9 @@ func start_match() -> void:
 
 
 func _begin_round() -> void:
+	if p1_wins >= Constants.ROUNDS_TO_WIN or p2_wins >= Constants.ROUNDS_TO_WIN:
+		return
+	round_number = round_history.size() + 1
 	_round_lock = false
 	round_timer = Constants.ROUND_DURATION
 	timer_updated.emit(round_timer)
@@ -76,17 +79,21 @@ func _run_countdown() -> void:
 	_countdown_token += 1
 	var my_token := _countdown_token
 
-	var title := "ROUND %d" % round_number if round_number <= 3 else "TIEBREAKER ROUND"
+	var title := "ROUND %d" % round_number
+	if round_number == Constants.TOTAL_MATCH_ROUNDS:
+		title = "FINAL ROUND"
+	elif round_number > 3:
+		title = "TIEBREAKER ROUND"
 	countdown_tick.emit(title)
 	AudioManager.play_sfx("countdown")
-	await _wait_seconds(0.85)
+	await _wait_seconds(0.5)
 	if my_token != _countdown_token or not is_inside_tree():
 		return
 
 	for step in ["3", "2", "1"]:
 		countdown_tick.emit(step)
 		AudioManager.play_sfx("countdown")
-		await _wait_seconds(0.65)
+		await _wait_seconds(0.4)
 		if my_token != _countdown_token or not is_inside_tree():
 			return
 
@@ -94,7 +101,7 @@ func _run_countdown() -> void:
 	AudioManager.play_sfx("fight")
 	_set_state(Constants.MatchState.PLAYING)
 	_set_fighters_input_enabled(true)
-	await _wait_seconds(0.60)
+	await _wait_seconds(0.35)
 	if my_token == _countdown_token and is_inside_tree():
 		countdown_tick.emit("")
 
@@ -159,12 +166,14 @@ func _resolve_timeout_round() -> void:
 
 
 func _finish_round(winner_id: int, reason: String) -> void:
+	if _round_lock or state != Constants.MatchState.PLAYING:
+		return
+	round_number = round_history.size() + 1
 	_round_lock = true
 	_set_fighters_input_enabled(false)
 	_set_state(Constants.MatchState.ROUND_END)
 
 	if winner_id == 1:
-		p1_wins += 1
 		if _p1 != null:
 			_p1.set_round_outcome(true)
 		if _p2 != null:
@@ -187,6 +196,10 @@ func _finish_round(winner_id: int, reason: String) -> void:
 		"p1_hp": _p1.health if _p1 else 0.0,
 		"p2_hp": _p2.health if _p2 else 0.0,
 	})
+	# Derive the score from the unique completed-round records so a duplicate
+	# knockout/timeout callback can never award a second win in the same round.
+	p1_wins = _count_round_wins(1)
+	p2_wins = _count_round_wins(2)
 
 	wins_updated.emit(p1_wins, p2_wins)
 	round_ended.emit(round_number, winner_id, reason)
@@ -195,11 +208,18 @@ func _finish_round(winner_id: int, reason: String) -> void:
 	if not is_inside_tree():
 		return
 
-	if p1_wins >= Constants.REQUIRED_ROUND_WINS or p2_wins >= Constants.REQUIRED_ROUND_WINS:
-		_finish_match(1 if p1_wins >= Constants.REQUIRED_ROUND_WINS else 2)
+	if p1_wins >= Constants.ROUNDS_TO_WIN or p2_wins >= Constants.ROUNDS_TO_WIN:
+		_finish_match(1 if p1_wins >= Constants.ROUNDS_TO_WIN else 2)
 	else:
-		round_number += 1
 		_begin_round()
+
+
+func _count_round_wins(player_id: int) -> int:
+	var wins := 0
+	for outcome in round_history:
+		if int(outcome.get("winner", 0)) == player_id:
+			wins += 1
+	return wins
 
 
 func _finish_match(match_winner_id: int) -> void:
@@ -220,6 +240,7 @@ func _finish_match(match_winner_id: int) -> void:
 		"p2_stats": _collect_fighter_stats(_p2),
 	}
 	GameManager.set_match_summary(summary)
+	GameManager.record_completed_match(summary)
 	match_completed.emit(summary)
 
 

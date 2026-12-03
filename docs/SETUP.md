@@ -1,6 +1,6 @@
-# University Project Setup Guide — Aladdin: Battle of Agrabah (Phase 1)
+# University Project Setup Guide — Aladdin: Battle of Agrabah
 
-This document records the 11 mandatory setup steps completed for **Aladdin: Battle of Agrabah**.
+This guide describes the shared project configuration, dependency setup, integration boundaries, and validation notes for the current Godot project.
 
 ## Step 1: Godot Installation and Version
 - **Engine:** Godot Engine `4.7.2.stable.official.ed1daf0bf` (**Standard edition**, NOT .NET).
@@ -15,7 +15,7 @@ This document records the 11 mandatory setup steps completed for **Aladdin: Batt
 
 ## Step 3: Repository Preparation
 
-Git excludes generated Godot caches and exports, local GGUF model weights, temporary files/secrets, and only native binary formats inside `addons/nobodywho/`. Required Godot UIDs, project source, scenes/resources, and NobodyWho integration/configuration files remain tracked. The official NobodyWho v13.0.0 native libraries are installed with `scripts/setup_nobodywho.ps1` because multiple platform binaries exceed GitHub's 100 MiB file limit. Each teammate downloads the 1.04 GB GGUF model independently; it is never committed.
+Git excludes generated Godot caches and exports, local GGUF model weights, temporary files/secrets, and only native binary formats inside `addons/nobodywho/`. Required Godot UIDs, project source, scenes/resources, and NobodyWho integration/configuration files remain tracked. The repository provides root-level `setup.bat` and `setup.ps1`; there is no `scripts/setup_nobodywho.ps1`. Each teammate obtains the large GGUF model independently; it is never committed. The current working copy has no `.gguf` file.
 - `.gitignore` excludes generated Godot caches/builds/exports, local GGUF weights, temporary files/secrets, and NobodyWho native binaries under `addons/nobodywho/` only.
 - Required Godot `.uid` files and NobodyWho extension configuration remain tracked; the pinned release installer supplies native libraries.
 - Documentation files created: `README.md`, `docs/SETUP.md`, `docs/AI_SETUP.md`, `docs/TEAM_WORKFLOW.md`, `docs/ASSET_CREDITS.md`, `docs/TEST_REPORT.md`.
@@ -31,13 +31,14 @@ Git excludes generated Godot caches and exports, local GGUF model weights, tempo
 - Verified classes in Godot `ClassDB`: `NobodyWho`, `NobodyWhoModel`, `NobodyWhoChat`, `NobodyWhoTokenStream`, `NobodyWhoPrompt`, `NobodyWhoSamplerBuilder`, `NobodyWhoSamplerPresets`.
 
 ## Step 6: GGUF Model Download & Inference Test
-- The local model used by this project is `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, Apache-2.0, `1,117,320,736` bytes), downloaded independently into `models/qwen2.5-1.5b-instruct-q4_k_m.gguf`; Git excludes it.
-- Verified both English and Arabic prompt generation through `AIService.gd` -> `NobodyWhoModel` & `NobodyWhoChat`. See [AI_SETUP.md](AI_SETUP.md).
+- The configured model is `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, Apache-2.0, expected size `1,117,320,736` bytes), but the current working copy does not contain a `.gguf` file.
+- Do not infer current model inference readiness from earlier test notes. This Phase 2 validation did not download or run a model; the GDScript FAQ fallback remains available. See [AI_SETUP.md](AI_SETUP.md).
 
 ## Step 7: Shared Project Settings
 - Resolution: `1280 × 720`, `canvas_items` stretch mode, `expand` aspect.
-- Texture filtering: `default_texture_filter=0` (Nearest pixel-art crispness).
-- Target FPS: `60` (`physics_ticks_per_second=60`, `Engine.max_fps = 60`).
+- Texture filtering: linear project default for the current illustrated artwork; intentional pixel-art fighters, portraits, lamps, and sprites explicitly use nearest filtering. This differs from the instructor's nearest-default suggestion because the approved final presentation is predominantly illustrated. Check per-asset overrides when adding new art.
+- Target FPS and physics: `60` (`physics/common/physics_ticks_per_second=60`, `Engine.max_fps = 60`).
+- 2D physics layer names are configured in `project.godot`: world geometry (1), fighters (2), hurtboxes (4), projectiles (8), attack hitboxes (16). Existing scripts/scenes use the corresponding bit masks.
 - Independent `p1_*` and `p2_*` InputMap actions plus `pause_game`, `ui_confirm`, and `toggle_fullscreen` (`F11`).
 
 ## Step 8: Required Autoloads
@@ -51,15 +52,15 @@ Registered in `project.godot`:
 - `SceneManager` -> `res://autoload/SceneManager.gd`
 
 ## Step 9: Grid, TileMapLayer, and TileSet
-- Shared `32 × 32` TileSet (`res://assets/tilesets/agrabah_tileset.tres`) with Physics Layer 0 collision polygons and custom data layers (`walkable`, `tile_kind`, `surface`).
-- Every arena (`ArenaMarketplace`, `ArenaPalace`, `ArenaCave`, `ArenaDesert`) uses 4 `TileMapLayer` nodes (`GroundLayer`, `EnvironmentLayer`, `DecorationsLayer`, `BoundaryLayer`) registered with `Grid.register_arena_layers()`.
-- Fighter movement remains smooth continuous `CharacterBody2D` physics.
+- Shared `32 × 32` TileSet (`res://resources/tilesets/agrabah_tileset.tres`) has a physics layer, four named terrain types (sand, marble, basalt, moon sand), and custom data layers (`walkable`, `tile_kind`, `surface`).
+- `Grid.build_arena_data()` derives static floor/platform rectangles, cell metadata, spawn cells, and the populated ground/platform/boundary/spawn TileMapLayers from each arena's JSON layout and arena resource.
+- Exact floor and 24 px platform colliders are built from the same grid-owned rectangles using `StaticBody2D`/one-way `CollisionShape2D` nodes. Their dimensions and y=600 floor line do not align to 32 px cells, so those TileMapLayers have collision disabled to prevent duplicate or shifted colliders. TileSet collision polygons are used for tile-aligned arena boundaries. Moving platforms, crates, hazards, and wind stay separate dynamic/environment nodes.
+- TileMapLayers are populated semantic/physics data but hidden under the final illustrated backgrounds and floor/platform art to preserve the approved visual design. Fighter movement remains continuous `CharacterBody2D` physics.
 
 ## Step 10: Multiple-Instance Testing
 - In Godot Editor: **Debug -> Customize Run Instances...** -> enable **Run Multiple Instances** and set **Instance Count = 2**.
-- Verified launching 2 simultaneous instances side-by-side (`LiveWindowVerify.tscn`) with zero shared-state crashes or lock errors.
+- Earlier notes describe a two-instance test. It was not rerun during Phase 2; the existing live test verifies local P1/P2 inputs in a single process, not networking or shared-state behavior between instances.
 
-## Step 11: Early & Final Windows Export
-- Configured `export_presets.cfg` (`Windows Desktop` preset -> `exports/windows/AladdinBattleOfAgrabah.exe`).
-- Export templates for `4.7.2.stable` verified at `%APPDATA%\Godot\export_templates\4.7.2.stable\`.
-- Early test export and final export both succeeded, packaging `AladdinBattleOfAgrabah.exe`, `AladdinBattleOfAgrabah.pck`, and `libnobodywho-godot-x86_64-pc-windows-msvc-release.dll`.
+## Step 11: Windows Export
+- `export_presets.cfg` contains a runnable Windows Desktop x86_64 preset with tools, tests, and model assets excluded.
+- Export templates, a current export, the exported startup, and the bundled NobodyWho DLL were not verified in Phase 2. Treat the older export claims as historical until a clean export is checked on the integration machine.

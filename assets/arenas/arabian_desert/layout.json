@@ -1,0 +1,77 @@
+{
+  "name": "arabian_desert",
+  "difficulty": "Very Hard",
+  "viewport": [
+    1280,
+    720
+  ],
+  "floor_rects": [
+    [
+      0,
+      600,
+      480,
+      120
+    ],
+    [
+      800,
+      600,
+      480,
+      120
+    ]
+  ],
+  "platform_rects": [
+    [
+      100,
+      475,
+      240,
+      24
+    ],
+    [
+      520,
+      350,
+      240,
+      24
+    ],
+    [
+      940,
+      475,
+      240,
+      24
+    ]
+  ],
+  "hazards": [
+    {
+      "type": "fall_zone",
+      "rect": [
+        480,
+        670,
+        320,
+        50
+      ]
+    },
+    {
+      "type": "wind",
+      "period_seconds": 6
+    }
+  ],
+  "spawn_points": [
+    [
+      180,
+      600
+    ],
+    [
+      1100,
+      600
+    ]
+  ],
+  "moving_platform": {
+    "rect": [
+      520,
+      480,
+      240,
+      24
+    ],
+    "travel_x": 100,
+    "duration_seconds": 2.5
+  }
+}

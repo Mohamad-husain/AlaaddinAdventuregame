@@ -30,7 +30,7 @@ Each teammate downloads the model independently from the direct URL above. The w
 - **Minimum:** 4-core CPU, 8 GB RAM (CPU fallback works automatically if no Vulkan GPU is present)
 - **Recommended:** Vulkan-capable GPU (e.g., NVIDIA RTX 3060 / AMD / Intel Arc) + 16 GB RAM for fast token streaming
 
-## Model Configuration & Exported Builds
+## Model Configuration   Exported Builds
 - Do **not** hardcode machine-specific paths. `AIService.resolve_model_path()` automatically checks:
   1. `user://settings.cfg` (`[ai] model_path`)
   2. `<exe_dir>/models/<model>.gguf` (for exported Windows builds!)
@@ -38,10 +38,11 @@ Each teammate downloads the model independently from the direct URL above. The w
   4. `user://models/<model>.gguf`
 - **For Exported Windows Builds:** Copy the `models/` folder containing `qwen2.5-1.5b-instruct-q4_k_m.gguf` next to `exports/windows/AladdinBattleOfAgrabah.exe` (i.e., `exports/windows/models/qwen2.5-1.5b-instruct-q4_k_m.gguf`). The game runs fully without the model too, offering a clearly labeled **Offline FAQ Fallback** in the Genie AI Assistant screen.
 
-## Prompt Testing & Troubleshooting
+## Prompt Testing   Troubleshooting
 Run the automated inference test from the project root:
 ```powershell
-& "C:\Users\lenovo\Downloads\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script "res://tests/test_ai_prompt.gd"
+$GodotConsole = "C:\Path\To\Godot_v4.7.2-stable_win64_console.exe"
+& $GodotConsole --headless --path . --script "res://tests/test_ai_prompt.gd"
 ```
 Open the project in Godot 4.7.2 Standard, open the Genie AI Assistant, wait for model loading, and submit an English or Arabic question. Confirm that generated text appears and is not prefixed with `Offline FAQ Fallback`. The headless script can be used for inference checks when Godot is installed; do not treat earlier test-report entries as a current run.
 - **Model not found:** Verify `.gguf` exists inside `models/` and filename matches or is the only `.gguf` in `models/`.

@@ -19,7 +19,6 @@ extends Control
 
 var _syncing: bool = false
 var _rebinding_action: String = ""
-var _rebinding_btn: Button = null
 var _binding_buttons: Dictionary = {}
 
 const REBINDABLE_ACTIONS := [
@@ -86,7 +85,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.keycode != KEY_ESCAPE:
 				SettingsManager.set_action_keycode(_rebinding_action, event.keycode)
 			_rebinding_action = ""
-			_rebinding_btn = null
 			_refresh_binding_labels()
 		return
 
@@ -119,7 +117,6 @@ func _build_bindings_grid() -> void:
 		b.pressed.connect(func():
 			AudioManager.play_click()
 			_rebinding_action = act_name
-			_rebinding_btn = b
 			b.text = "Press Key..."
 		)
 		bindings_grid.add_child(b)

@@ -1,0 +1,47 @@
+{
+  "name": "agrabah_marketplace",
+  "difficulty": "Easy",
+  "viewport": [
+    1280,
+    720
+  ],
+  "floor_rects": [
+    [
+      0,
+      600,
+      1280,
+      120
+    ]
+  ],
+  "platform_rects": [
+    [
+      120,
+      480,
+      240,
+      24
+    ],
+    [
+      920,
+      480,
+      240,
+      24
+    ]
+  ],
+  "hazards": [],
+  "spawn_points": [
+    [
+      180,
+      600
+    ],
+    [
+      1100,
+      600
+    ]
+  ],
+  "crate": [
+    602,
+    524,
+    76,
+    76
+  ]
+}

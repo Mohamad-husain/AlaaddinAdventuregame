@@ -13,6 +13,8 @@ signal projectile_spawn_requested(owner_id: int, pos: Vector2, dir: float, swing
 signal spark_requested(world_pos: Vector2, frame_idx: int, label_text: String, tint: Color)
 
 const SPRITE_SCALE := Vector2(2.6, 2.6)
+const ILLUSTRATED_SPRITE_SCALE := Vector2(0.27, 0.27)
+const ILLUSTRATED_SPRITE_Y := -60.5
 const ANIM_LAYOUT := [
 	["idle", 0, 4, 7.0, true],
 	["walk_forward", 4, 4, 10.0, true],
@@ -54,6 +56,10 @@ var opponent: Fighter
 var current_state: Constants.FighterState = Constants.FighterState.IDLE
 var facing_right: bool = true
 var mirror_tint: Color = Color.WHITE
+var sprite_base_scale: Vector2 = SPRITE_SCALE
+var uses_illustrated_art: bool = false
+## Set by ArenaBase for shared, low-strength environmental wind.
+var environmental_wind_x: float = 0.0
 
 var health: float = Constants.DEFAULT_HEALTH
 var max_health: float = Constants.DEFAULT_HEALTH
@@ -76,7 +82,6 @@ var _state_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
 var _special_cooldown_timer: float = 0.0
 var _mystic_shield_timer: float = 0.0
-var _land_timer: float = 0.0
 var _was_in_air: bool = false
 
 # Attack swing state
@@ -123,11 +128,21 @@ func apply_character_data(data: CharacterData, pid: int, tint: Color = Color.WHI
 	health = max_health
 	energy = Constants.STARTING_ENERGY
 
+	uses_illustrated_art = CharacterVisuals.is_illustrated(data.sprite_sheet_path)
+	sprite_base_scale = ILLUSTRATED_SPRITE_SCALE if uses_illustrated_art else SPRITE_SCALE
 	_build_sprite_frames(data.sprite_sheet_path)
 	if animated_sprite != null:
-		animated_sprite.scale = SPRITE_SCALE
+		animated_sprite.scale = sprite_base_scale
+		animated_sprite.position.y = ILLUSTRATED_SPRITE_Y if uses_illustrated_art else -76.0
+		if uses_illustrated_art:
+			animated_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		else:
+			animated_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		animated_sprite.modulate = mirror_tint
 		animated_sprite.play("idle")
+	if anim_player != null:
+		_setup_animation_player()
+	set_facing_right(facing_right)
 
 	if player_tag != null:
 		player_tag.text = "P%d" % pid
@@ -143,6 +158,7 @@ func apply_character_data(data: CharacterData, pid: int, tint: Color = Color.WHI
 func reset_for_round(spawn_pos: Vector2, face_right: bool) -> void:
 	global_position = spawn_pos
 	velocity = Vector2.ZERO
+	environmental_wind_x = 0.0
 	health = max_health
 	energy = Constants.STARTING_ENERGY
 	combo_count = 0
@@ -151,7 +167,6 @@ func reset_for_round(spawn_pos: Vector2, face_right: bool) -> void:
 	_dash_cooldown_timer = 0.0
 	_special_cooldown_timer = 0.0
 	_mystic_shield_timer = 0.0
-	_land_timer = 0.0
 	_was_in_air = false
 	_active_attack_kind = ""
 	_hitbox_active = false
@@ -161,6 +176,14 @@ func reset_for_round(spawn_pos: Vector2, face_right: bool) -> void:
 		hitbox_area.set_deferred("monitoring", false)
 	if shield_aura != null:
 		shield_aura.visible = false
+	if player_ring != null:
+		player_ring.visible = true
+	if player_tag != null:
+		player_tag.visible = true
+	if animated_sprite != null:
+		animated_sprite.rotation = 0.0
+		animated_sprite.position.y = ILLUSTRATED_SPRITE_Y if uses_illustrated_art else -76.0
+		animated_sprite.scale = sprite_base_scale
 	if anim_player != null and anim_player.has_animation("reset_pose"):
 		anim_player.play("reset_pose")
 	set_facing_right(face_right)
@@ -174,21 +197,71 @@ func reset_for_round(spawn_pos: Vector2, face_right: bool) -> void:
 func set_facing_right(face_r: bool) -> void:
 	facing_right = face_r
 	if animated_sprite != null:
-		animated_sprite.flip_h = not facing_right
+		animated_sprite.flip_h = (facing_right != CharacterVisuals.base_faces_right(character_data.sprite_sheet_path)) if uses_illustrated_art and character_data != null else not facing_right
 	var sign_dir := 1.0 if facing_right else -1.0
 	if hitbox_area != null:
 		hitbox_area.position.x = 58.0 * sign_dir
 
 
 func set_round_outcome(won: bool) -> void:
-	velocity = Vector2.ZERO
 	_hitbox_active = false
 	if hitbox_area != null:
 		hitbox_area.set_deferred("monitoring", false)
 	if won:
+		velocity = Vector2.ZERO
 		_force_state(Constants.FighterState.VICTORY)
 	else:
-		_force_state(Constants.FighterState.DEFEATED)
+		_start_knockdown()
+
+
+func _start_knockdown() -> void:
+	_force_state(Constants.FighterState.DEFEATED)
+	var fall_direction := -1.0 if facing_right else 1.0
+	velocity = Vector2(fall_direction * 165.0, -275.0)
+	if player_ring != null:
+		player_ring.visible = false
+	if player_tag != null:
+		player_tag.visible = false
+	if shield_aura != null:
+		shield_aura.visible = false
+	if trail_particles != null:
+		trail_particles.emitting = false
+	if animated_sprite == null:
+		return
+	if animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation("hit"):
+		animated_sprite.play("hit")
+	var tween := create_tween().set_parallel(true)
+	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.tween_property(animated_sprite, "rotation", fall_direction * 0.72, 0.24)
+	tween.tween_property(animated_sprite, "position:y", animated_sprite.position.y + 8.0, 0.24)
+	tween.chain().tween_interval(0.06)
+	tween.tween_callback(_settle_knockdown)
+
+
+func _settle_knockdown() -> void:
+	if current_state != Constants.FighterState.DEFEATED or animated_sprite == null:
+		return
+	velocity.x = 0.0
+	animated_sprite.rotation = 0.0
+	animated_sprite.position.y = _get_grounded_defeat_sprite_y()
+	if animated_sprite.sprite_frames.has_animation("defeat"):
+		animated_sprite.play("defeat")
+
+
+func _get_grounded_defeat_sprite_y() -> float:
+	if not uses_illustrated_art or animated_sprite.sprite_frames == null or not animated_sprite.sprite_frames.has_animation("defeat"):
+		return -76.0
+	var frame := animated_sprite.sprite_frames.get_frame_texture("defeat", 0)
+	if frame == null:
+		return ILLUSTRATED_SPRITE_Y
+	var image := frame.get_image()
+	if image == null:
+		return ILLUSTRATED_SPRITE_Y
+	var used_rect := image.get_used_rect()
+	if used_rect.size.y <= 0:
+		return ILLUSTRATED_SPRITE_Y
+	var bottom_from_center := used_rect.position.y + used_rect.size.y - frame.get_height() * 0.5
+	return -bottom_from_center * sprite_base_scale.y
 
 
 func _physics_process(delta: float) -> void:
@@ -209,6 +282,9 @@ func _physics_process(delta: float) -> void:
 
 	var snap := input_controller.get_input_snapshot() if input_controller != null else FighterInputController.empty_snapshot()
 	_process_state_machine(delta, snap)
+	if not is_zero_approx(environmental_wind_x):
+		var wind_speed_limit := character_data.move_speed * 1.2
+		velocity.x = clampf(velocity.x + environmental_wind_x * delta, -wind_speed_limit, wind_speed_limit)
 
 	# Gravity
 	if not is_on_floor():
@@ -664,6 +740,11 @@ func _update_shadow() -> void:
 
 
 func _build_sprite_frames(sheet_path: String) -> void:
+	var illustrated_frames := CharacterVisuals.build_frames(sheet_path, ANIM_LAYOUT)
+	if illustrated_frames != null:
+		if animated_sprite != null:
+			animated_sprite.sprite_frames = illustrated_frames
+		return
 	var tex: Texture2D = load(sheet_path)
 	if tex == null or animated_sprite == null:
 		return
@@ -701,7 +782,7 @@ func _setup_animation_player() -> void:
 	reset_anim.length = 0.05
 	var t_scale := reset_anim.add_track(Animation.TYPE_VALUE)
 	reset_anim.track_set_path(t_scale, NodePath("AnimatedSprite2D:scale"))
-	reset_anim.track_insert_key(t_scale, 0.0, SPRITE_SCALE)
+	reset_anim.track_insert_key(t_scale, 0.0, sprite_base_scale)
 	var t_mod := reset_anim.add_track(Animation.TYPE_VALUE)
 	reset_anim.track_set_path(t_mod, NodePath("AnimatedSprite2D:modulate"))
 	reset_anim.track_insert_key(t_mod, 0.0, mirror_tint)
@@ -719,16 +800,16 @@ func _setup_animation_player() -> void:
 	jump_anim.length = 0.16
 	var js := jump_anim.add_track(Animation.TYPE_VALUE)
 	jump_anim.track_set_path(js, NodePath("AnimatedSprite2D:scale"))
-	jump_anim.track_insert_key(js, 0.0, Vector2(SPRITE_SCALE.x * 0.88, SPRITE_SCALE.y * 1.14))
-	jump_anim.track_insert_key(js, 0.16, SPRITE_SCALE)
+	jump_anim.track_insert_key(js, 0.0, Vector2(sprite_base_scale.x * 0.88, sprite_base_scale.y * 1.14))
+	jump_anim.track_insert_key(js, 0.16, sprite_base_scale)
 	lib.add_animation("jump_squash", jump_anim)
 
 	var land_anim := Animation.new()
 	land_anim.length = 0.14
 	var ls := land_anim.add_track(Animation.TYPE_VALUE)
 	land_anim.track_set_path(ls, NodePath("AnimatedSprite2D:scale"))
-	land_anim.track_insert_key(ls, 0.0, Vector2(SPRITE_SCALE.x * 1.15, SPRITE_SCALE.y * 0.85))
-	land_anim.track_insert_key(ls, 0.14, SPRITE_SCALE)
+	land_anim.track_insert_key(ls, 0.0, Vector2(sprite_base_scale.x * 1.15, sprite_base_scale.y * 0.85))
+	land_anim.track_insert_key(ls, 0.14, sprite_base_scale)
 	lib.add_animation("land_squash", land_anim)
 
 	var spec_anim := Animation.new()
@@ -739,4 +820,6 @@ func _setup_animation_player() -> void:
 	spec_anim.track_insert_key(sm, 0.28, mirror_tint)
 	lib.add_animation("special_surge", spec_anim)
 
+	if anim_player.has_animation_library(""):
+		anim_player.remove_animation_library("")
 	anim_player.add_animation_library("", lib)

@@ -4,6 +4,10 @@ extends SceneTree
 
 func _init() -> void:
 	_build_tileset()
+	if "--tileset-only" in OS.get_cmdline_user_args():
+		print("Agrabah TileSet built successfully.")
+		quit(0)
+		return
 	_build_theme()
 	print("Agrabah TileSet and Theme built successfully.")
 	quit(0)
@@ -18,6 +22,8 @@ func _build_tileset() -> void:
 
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(32, 32)
+	ts.add_terrain_set()
+	ts.set_terrain_set_mode(0, TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES)
 
 	# Physics Layer 0 for solid ground & arena boundaries
 	ts.add_physics_layer(0)
@@ -48,6 +54,9 @@ func _build_tileset() -> void:
 	])
 
 	var surface_names := ["sand", "marble", "basalt", "moon_sand"]
+	for terrain_id in range(surface_names.size()):
+		ts.add_terrain(0)
+		ts.set_terrain_name(0, terrain_id, surface_names[terrain_id])
 
 	for y in range(6):
 		for x in range(8):
@@ -56,6 +65,8 @@ func _build_tileset() -> void:
 			var td: TileData = atlas.get_tile_data(coords, 0)
 			if y < 4:
 				var surf: String = surface_names[y]
+				td.set_terrain_set(0)
+				td.set_terrain(y)
 				if x < 6:
 					# Solid arena ground / rug floor tiles
 					td.set_custom_data("walkable", false)
@@ -90,7 +101,7 @@ func _build_tileset() -> void:
 				td.set_custom_data("surface", "marker")
 
 	DirAccess.make_dir_recursive_absolute("res://assets/tilesets")
-	var err := ResourceSaver.save(ts, "res://assets/tilesets/agrabah_tileset.tres")
+	var err := ResourceSaver.save(ts, "res://resources/tilesets/agrabah_tileset.tres")
 	if err != OK:
 		push_error("Failed to save agrabah_tileset.tres: %d" % err)
 

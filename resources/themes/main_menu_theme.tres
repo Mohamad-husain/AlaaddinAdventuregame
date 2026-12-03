@@ -1,0 +1,75 @@
+[gd_resource type="Theme" format=3 uid="uid://u5ovjxpc4x1s"]
+
+[ext_resource type="Texture2D" uid="uid://clpcku6a2dikq" path="res://assets/ui/buttons/button_normal.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://cheqna0wev4jw" path="res://assets/ui/buttons/button_hover.png" id="2"]
+[ext_resource type="Texture2D" uid="uid://v7ibeky7pguy" path="res://assets/ui/buttons/button_pressed.png" id="3"]
+
+[sub_resource type="StyleBoxTexture" id="ButtonHover"]
+content_margin_left = 24.0
+content_margin_top = 8.0
+content_margin_right = 24.0
+content_margin_bottom = 8.0
+texture = ExtResource("2")
+texture_margin_left = 40.0
+texture_margin_top = 18.0
+texture_margin_right = 40.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxTexture" id="ButtonNormal"]
+content_margin_left = 24.0
+content_margin_top = 8.0
+content_margin_right = 24.0
+content_margin_bottom = 8.0
+texture = ExtResource("1")
+texture_margin_left = 40.0
+texture_margin_top = 18.0
+texture_margin_right = 40.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxTexture" id="ButtonPressed"]
+content_margin_left = 24.0
+content_margin_top = 8.0
+content_margin_right = 24.0
+content_margin_bottom = 8.0
+texture = ExtResource("3")
+texture_margin_left = 40.0
+texture_margin_top = 18.0
+texture_margin_right = 40.0
+texture_margin_bottom = 18.0
+
+[sub_resource type="StyleBoxFlat" id="DialogPanel"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.13, 0.085, 0.078, 0.97)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.69, 0.53, 0.31, 0.92)
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
+[sub_resource type="SystemFont" id="MenuSerif"]
+font_names = PackedStringArray("Georgia", "Palatino Linotype", "Book Antiqua", "Times New Roman")
+font_weight = 700
+
+[resource]
+default_font = SubResource("MenuSerif")
+default_font_size = 18
+Button/colors/font_color = Color(0.3, 0.17, 0.09, 1)
+Button/colors/font_disabled_color = Color(0.45, 0.37, 0.28, 1)
+Button/colors/font_focus_color = Color(0.24, 0.12, 0.06, 1)
+Button/colors/font_hover_color = Color(0.24, 0.12, 0.06, 1)
+Button/colors/font_pressed_color = Color(0.22, 0.11, 0.06, 1)
+Button/font_sizes/font_size = 23
+Button/styles/focus = SubResource("ButtonHover")
+Button/styles/hover = SubResource("ButtonHover")
+Button/styles/normal = SubResource("ButtonNormal")
+Button/styles/pressed = SubResource("ButtonPressed")
+Label/colors/font_color = Color(0.94, 0.84, 0.65, 1)
+Label/font_sizes/font_size = 18
+PanelContainer/styles/panel = SubResource("DialogPanel")

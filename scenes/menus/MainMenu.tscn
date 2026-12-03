@@ -1,10 +1,18 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=12 format=3]
 
-[ext_resource type="Script" path="res://scenes/menus/MainMenu.gd" id="1"]
-[ext_resource type="Theme" path="res://resources/themes/agrabah_theme.tres" id="2"]
-[ext_resource type="Texture2D" path="res://assets/arenas/palace_sky.png" id="3"]
-[ext_resource type="Texture2D" path="res://assets/arenas/marketplace_far.png" id="4"]
-[ext_resource type="Texture2D" path="res://assets/ui/logo_banner.png" id="5"]
+[ext_resource type="Script" path="res://scripts/ui/MainMenu.gd" id="1"]
+[ext_resource type="Theme" path="res://resources/themes/main_menu_theme.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/backgrounds/stage.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/environment/lantern.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/logos/game_logo.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/ui/logos/title_divider.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/ui/logos/red_ribbon.png" id="7"]
+[ext_resource type="Shader" path="res://shaders/main_menu_left_fade.gdshader" id="8"]
+
+[sub_resource type="StyleBoxEmpty" id="CreditSurface"]
+
+[sub_resource type="ShaderMaterial" id="LeftFadeMaterial"]
+shader = ExtResource("8")
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -16,7 +24,7 @@ grow_vertical = 2
 theme = ExtResource("2")
 script = ExtResource("1")
 
-[node name="SkyBG" type="TextureRect" parent="."]
+[node name="StageBackdrop" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -26,130 +34,251 @@ grow_vertical = 2
 texture = ExtResource("3")
 expand_mode = 1
 stretch_mode = 6
+texture_filter = 2
 
-[node name="CitySilhouette" type="TextureRect" parent="."]
-modulate = Color(1, 1, 1, 0.72)
+[node name="LeftMenuShade" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+material = SubResource("LeftFadeMaterial")
+
+[node name="LanternAccent" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -104.0
+offset_top = 30.0
+offset_right = -42.0
+offset_bottom = 158.0
+grow_horizontal = 0
 texture = ExtResource("4")
 expand_mode = 1
-stretch_mode = 6
+stretch_mode = 5
+mouse_filter = 2
 
-[node name="Vignette" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.0431373, 0.0627451, 0.129412, 0.58)
-
-[node name="MagicParticles" type="CPUParticles2D" parent="."]
+[node name="MainContent" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
-position = Vector2(640, 680)
-emitting = false
-amount = 36
-lifetime = 4.5
-emission_shape = 3
-emission_rect_extents = Vector2(620, 20)
-direction = Vector2(0, -1)
-spread = 20.0
-gravity = Vector2(0, -14)
-initial_velocity_min = 25.0
-initial_velocity_max = 65.0
-scale_amount_min = 2.0
-scale_amount_max = 5.0
-color = Color(1, 0.898039, 0.498039, 0.75)
-
-[node name="CenterContainer" type="CenterContainer" parent="."]
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+anchors_preset = 0
+offset_left = 48.0
+offset_top = 40.0
+offset_right = 488.0
+offset_bottom = 680.0
+theme_override_constants/separation = 8
 
-[node name="MenuPanel" type="PanelContainer" parent="CenterContainer"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(540, 0)
+[node name="TopSpacer" type="Control" parent="MainContent"]
 layout_mode = 2
+size_flags_vertical = 3
 
-[node name="Margin" type="MarginContainer" parent="CenterContainer/MenuPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 26
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 26
-theme_override_constants/margin_bottom = 20
-
-[node name="VBox" type="VBoxContainer" parent="CenterContainer/MenuPanel/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 11
-
-[node name="Banner" type="TextureRect" parent="CenterContainer/MenuPanel/Margin/VBox"]
-custom_minimum_size = Vector2(380, 90)
+[node name="GameLogo" type="TextureRect" parent="MainContent"]
+custom_minimum_size = Vector2(440, 177)
 layout_mode = 2
 size_flags_horizontal = 4
 texture = ExtResource("5")
 expand_mode = 1
 stretch_mode = 5
+mouse_filter = 2
 
-[node name="TitleLabel" type="Label" parent="CenterContainer/MenuPanel/Margin/VBox"]
+[node name="RedRibbonAccent" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 442.0
+offset_top = 82.0
+offset_right = 496.0
+offset_bottom = 158.0
+rotation = 0.08
+modulate = Color(1, 1, 1, 0.7)
+texture = ExtResource("7")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="TitleDivider" type="TextureRect" parent="MainContent"]
+custom_minimum_size = Vector2(360, 36)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
-theme_override_font_sizes/font_size = 30
-text = "ALADDIN: BATTLE OF AGRABAH"
-horizontal_alignment = 1
+size_flags_horizontal = 4
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
 
-[node name="SubLabel" type="Label" parent="CenterContainer/MenuPanel/Margin/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.447059, 0.968627, 0.917647, 1)
-theme_override_font_sizes/font_size = 15
-text = "Phase 1 • Local 1 VS 1 Arcade Fighter & Offline Genie AI"
-horizontal_alignment = 1
-
-[node name="BtnPlay" type="Button" parent="CenterContainer/MenuPanel/Margin/VBox"]
+[node name="BtnPlay" type="Button" parent="MainContent"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 44)
+custom_minimum_size = Vector2(420, 68)
 layout_mode = 2
-text = "PLAY – LOCAL 1 VS 1"
+text = "PLAY"
 
-[node name="BtnGenie" type="Button" parent="CenterContainer/MenuPanel/Margin/VBox"]
+[node name="BtnGenie" type="Button" parent="MainContent"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 42)
+custom_minimum_size = Vector2(420, 68)
 layout_mode = 2
-text = "GENIE AI ASSISTANT"
+text = "ASK THE GENIE"
 
-[node name="BtnHowToPlay" type="Button" parent="CenterContainer/MenuPanel/Margin/VBox"]
+[node name="BtnSettings" type="Button" parent="MainContent"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 40)
-layout_mode = 2
-text = "HOW TO PLAY"
-
-[node name="BtnSettings" type="Button" parent="CenterContainer/MenuPanel/Margin/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 40)
+custom_minimum_size = Vector2(420, 68)
 layout_mode = 2
 text = "SETTINGS"
 
-[node name="BtnCredits" type="Button" parent="CenterContainer/MenuPanel/Margin/VBox"]
+[node name="BtnExit" type="Button" parent="MainContent"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 40)
+custom_minimum_size = Vector2(420, 68)
 layout_mode = 2
+text = "EXIT"
+
+[node name="CreditSpacer" type="Control" parent="MainContent"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+
+[node name="BtnCredits" type="Button" parent="MainContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 30)
+layout_mode = 2
+size_flags_horizontal = 4
 text = "CREDITS"
-
-[node name="BtnExit" type="Button" parent="CenterContainer/MenuPanel/Margin/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 40)
-layout_mode = 2
-text = "EXIT GAME"
-
-[node name="AIBadgeLabel" type="Label" parent="CenterContainer/MenuPanel/Margin/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
 theme_override_font_sizes/font_size = 14
-text = "Genie AI Status"
+theme_override_colors/font_color = Color(0.22, 0.12, 0.06, 1)
+theme_override_colors/font_hover_color = Color(0.12, 0.06, 0.025, 1)
+theme_override_colors/font_pressed_color = Color(0.16, 0.08, 0.035, 1)
+theme_override_styles/normal = SubResource("CreditSurface")
+theme_override_styles/hover = SubResource("CreditSurface")
+theme_override_styles/pressed = SubResource("CreditSurface")
+theme_override_styles/focus = SubResource("CreditSurface")
+
+[node name="BottomSpacer" type="Control" parent="MainContent"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ModalShade" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 10
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.04, 0.03, 0.04, 0.58)
+
+[node name="ModeDialog" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 11
+custom_minimum_size = Vector2(530, 318)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -265.0
+offset_top = -159.0
+offset_right = 265.0
+offset_bottom = 159.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="ModeDialog"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Title" type="Label" parent="ModeDialog/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "CHOOSE YOUR MODE"
 horizontal_alignment = 1
+
+[node name="BtnOnePlayer" type="Button" parent="ModeDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "SINGLE PLAYER"
+
+[node name="SinglePlayerSubtitle" type="Label" parent="ModeDialog/VBox"]
+custom_minimum_size = Vector2(380, 20)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.82, 0.72, 0.56, 1)
+theme_override_font_sizes/font_size = 14
+text = "Fight against AI"
+horizontal_alignment = 1
+
+[node name="BtnTwoPlayers" type="Button" parent="ModeDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 48)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "LOCAL MULTIPLAYER"
+
+[node name="LocalMultiplayerSubtitle" type="Label" parent="ModeDialog/VBox"]
+custom_minimum_size = Vector2(380, 20)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_colors/font_color = Color(0.82, 0.72, 0.56, 1)
+theme_override_font_sizes/font_size = 14
+text = "Fight against a friend"
+horizontal_alignment = 1
+
+[node name="BtnModeBack" type="Button" parent="ModeDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 32)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"
+
+[node name="SettingsDialog" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+z_index = 11
+custom_minimum_size = Vector2(530, 300)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -265.0
+offset_top = -150.0
+offset_right = 265.0
+offset_bottom = 150.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="SettingsDialog"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="SettingsDialog/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="BtnSettingsOpen" type="Button" parent="SettingsDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "OPEN SETTINGS"
+
+[node name="BtnHowToPlay" type="Button" parent="SettingsDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 50)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "HOW TO PLAY"
+
+[node name="BtnSettingsBack" type="Button" parent="SettingsDialog/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 34)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "BACK"

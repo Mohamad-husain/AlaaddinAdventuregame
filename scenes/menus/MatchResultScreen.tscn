@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/MatchResultScreen.gd" id="1"]
-[ext_resource type="Theme" path="res://resources/themes/agrabah_theme.tres" id="2"]
+[ext_resource type="Theme" path="res://resources/themes/main_menu_theme.tres" id="2"]
 
 [node name="MatchResultScreen" type="Control"]
 layout_mode = 3
@@ -13,123 +13,125 @@ grow_vertical = 2
 theme = ExtResource("2")
 script = ExtResource("1")
 
-[node name="BG" type="ColorRect" parent="."]
+[node name="BG" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.0431373, 0.0627451, 0.129412, 1)
-
-[node name="Center" type="CenterContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(920, 560)
-layout_mode = 2
-
-[node name="Margin" type="MarginContainer" parent="Center/Panel"]
-layout_mode = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 22
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 22
-
-[node name="VBox" type="VBoxContainer" parent="Center/Panel/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="WinnerTitle" type="Label" parent="Center/Panel/Margin/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
-theme_override_font_sizes/font_size = 32
-text = "PLAYER 1 WINS!"
-horizontal_alignment = 1
-
-[node name="ShowcaseRow" type="HBoxContainer" parent="Center/Panel/Margin/VBox"]
-layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 36
-
-[node name="WinnerPortrait" type="TextureRect" parent="Center/Panel/Margin/VBox/ShowcaseRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 140)
-layout_mode = 2
 expand_mode = 1
-stretch_mode = 5
+stretch_mode = 6
+texture_filter = 2
+mouse_filter = 2
 
-[node name="SpriteBox" type="Control" parent="Center/Panel/Margin/VBox/ShowcaseRow"]
-custom_minimum_size = Vector2(180, 160)
-layout_mode = 2
+[node name="DarkOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.035, 0.09, 0.4)
+mouse_filter = 2
 
-[node name="VictorySprite" type="AnimatedSprite2D" parent="Center/Panel/Margin/VBox/ShowcaseRow/SpriteBox"]
+[node name="WinnerTitle" type="Label" parent="."]
 unique_name_in_owner = true
-position = Vector2(90, 86)
-scale = Vector2(2.4, 2.4)
-
-[node name="DurationLabel" type="Label" parent="Center/Panel/Margin/VBox"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.447059, 0.968627, 0.917647, 1)
-theme_override_font_sizes/font_size = 18
-text = "Score & Duration"
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 24.0
+offset_bottom = 74.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.64, 1)
+theme_override_font_sizes/font_size = 32
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="DetailsPanel" type="PanelContainer" parent="Center/Panel/Margin/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="DetailVBox" type="VBoxContainer" parent="Center/Panel/Margin/VBox/DetailsPanel"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="RoundResultsLabel" type="Label" parent="Center/Panel/Margin/VBox/DetailsPanel/DetailVBox"]
+[node name="WinnerName" type="Label" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "Round 1..."
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 78.0
+offset_bottom = 138.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.96, 0.87, 0.7, 1)
+theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
+vertical_alignment = 1
 
-[node name="StatsLabel" type="Label" parent="Center/Panel/Margin/VBox/DetailsPanel/DetailVBox"]
+[node name="ScoreRow" type="HBoxContainer" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.89, 0.98, 1)
-theme_override_font_sizes/font_size = 14
-text = "Stats..."
-horizontal_alignment = 1
-
-[node name="ButtonsRow" type="HBoxContainer" parent="Center/Panel/Margin/VBox"]
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 143.0
+offset_bottom = 211.0
+grow_horizontal = 2
 alignment = 1
-theme_override_constants/separation = 14
+theme_override_constants/separation = 18
 
-[node name="BtnRematch" type="Button" parent="Center/Panel/Margin/VBox/ButtonsRow"]
+[node name="P1ScoreLabel" type="Label" parent="ScoreRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 44)
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.77, 0.57, 1)
+theme_override_font_sizes/font_size = 17
+text = "PLAYER 1"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="ScoreRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.64, 1)
+theme_override_font_sizes/font_size = 54
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="P2ScoreLabel" type="Label" parent="ScoreRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.77, 0.57, 1)
+theme_override_font_sizes/font_size = 17
+text = "PLAYER 2"
+vertical_alignment = 1
+
+[node name="VictorySprite" type="AnimatedSprite2D" parent="."]
+unique_name_in_owner = true
+z_index = 1
+position = Vector2(640, 455)
+scale = Vector2(0.62, 0.62)
+texture_filter = 2
+
+[node name="ButtonsRow" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_left = 0.12
+anchor_right = 0.88
+offset_top = 618.0
+offset_bottom = 690.0
+grow_horizontal = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="BtnRematch" type="Button" parent="ButtonsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 56)
 layout_mode = 2
 text = "REMATCH"
 
-[node name="BtnChars" type="Button" parent="Center/Panel/Margin/VBox/ButtonsRow"]
+[node name="BtnChars" type="Button" parent="ButtonsRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 44)
+custom_minimum_size = Vector2(250, 56)
 layout_mode = 2
-text = "CHANGE CHARACTERS"
+text = "CHANGE RIVAL"
 
-[node name="BtnArena" type="Button" parent="Center/Panel/Margin/VBox/ButtonsRow"]
+[node name="BtnMenu" type="Button" parent="ButtonsRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 44)
-layout_mode = 2
-text = "CHANGE ARENA"
-
-[node name="BtnMenu" type="Button" parent="Center/Panel/Margin/VBox/ButtonsRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(170, 44)
+custom_minimum_size = Vector2(220, 56)
 layout_mode = 2
 text = "MAIN MENU"

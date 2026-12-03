@@ -1,6 +1,10 @@
 ; Engine configuration file.
-; Configured for Aladdin: Battle of Agrabah (Phase 1)
-; Godot 4.7.2 Standard (GL Compatibility)
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -9,11 +13,7 @@ config_version=5
 config/name="Aladdin: Battle of Agrabah"
 run/main_scene="res://scenes/menus/SplashScreen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://icon.svg"
-
-[audio]
-
-buses/default_bus_layout="res://default_bus_layout.tres"
+config/icon="res://assets/ui/logos/game_icon.svg"
 
 [autoload]
 
@@ -163,11 +163,30 @@ toggle_fullscreen={
 
 [physics]
 
-common/physics_ticks_per_second=60
 3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+
+[layer_names]
+
+2d_physics/layer_1="World Geometry"
+2d_physics/layer_2="Fighters"
+2d_physics/layer_3="Reserved"
+2d_physics/layer_4="Hurtboxes"
+2d_physics/layer_5="Reserved"
+2d_physics/layer_6="Reserved"
+2d_physics/layer_7="Reserved"
+2d_physics/layer_8="Projectiles"
+2d_physics/layer_9="Reserved"
+2d_physics/layer_10="Reserved"
+2d_physics/layer_11="Reserved"
+2d_physics/layer_12="Reserved"
+2d_physics/layer_13="Reserved"
+2d_physics/layer_14="Reserved"
+2d_physics/layer_15="Reserved"
+2d_physics/layer_16="Attack Hitboxes"
 
 [rendering]
 
-textures/canvas_textures/default_texture_filter=0
+textures/canvas_textures/default_texture_filter=1
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
