@@ -37,7 +37,7 @@ const _EN_KEYWORDS := {
 	"character_info": ["character", "characters", "fighter", "fighters", "hero", "heroes", "roster", "who is", "tell me about", "strongest", "fastest", "best fighter"],
 	"arena_info": ["arena", "arenas", "stage", "stages", "map", "maps", "level", "levels", "hazard", "hazards", "lava", "sand pit", "platform", "platforms", "marketplace", "palace", "cave", "desert"],
 	"match_rules": ["rule", "rules", "win", "wins", "winning", "round", "rounds", "timer", "time limit", "health", "hp", "energy", "draw", "tie", "combo", "combos", "damage", "block", "blocking", "knockout", "ko", "how to play", "how do i play"],
-	"game_modes": ["mode", "modes", "online", "multiplayer", "single player", "singleplayer", "1 player", "one player", "two player", "2 player", "bot", "cpu", "computer", "ai opponent", "vs ai", "versus", "difficulty", "difficulties", "easy mode", "medium mode", "hard mode", "play alone", "solo", "against ai", "against the ai", "combat ai", "enemy ai", "opponent ai"],
+	"game_modes": ["mode", "modes", "online", "multiplayer", "single player", "singleplayer", "1 player", "one player", "two player", "2 player", "bot", "cpu", "computer", "ai opponent", "vs ai", "versus", "difficulty", "difficulties", "easy mode", "medium mode", "hard mode", "play alone", "solo", "against ai", "against the ai", "combat ai", "enemy ai", "opponent ai", "api key", "internet", "cloud", "language model", "llm", "local ai"],
 	"settings": ["setting", "settings", "volume", "sound", "music", "audio", "fullscreen", "full screen", "resolution", "rebind", "remap", "screen shake", "options"],
 	"greeting": ["hi", "hello", "hey", "greetings", "salam", "who are you", "what are you", "good morning", "good evening"],
 	"off_topic": ["python", "javascript", "homework", "weather", "recipe", "cook", "politics", "president", "stock", "bitcoin", "translate", "math", "equation", "write code", "essay", "poem", "movie", "football", "news"],
@@ -50,7 +50,7 @@ const _AR_KEYWORDS := {
 	"character_info": ["شخصية", "شخصيات", "الشخصيات", "مقاتل", "مقاتلين", "المقاتلين", "المقاتلون", "من هو", "من هي", "حدثني عن", "أخبرني عن", "اخبرني عن"],
 	"arena_info": ["ساحة", "ساحات", "الساحات", "حلبة", "حلبات", "خريطة", "خرائط", "مرحلة", "حمم", "منصة", "منصات", "سوق", "قصر", "كهف", "صحراء"],
 	"match_rules": ["قواعد", "القواعد", "فوز", "أفوز", "افوز", "يفوز", "جولة", "جولات", "الوقت", "وقت", "صحة", "طاقة", "الطاقة", "تعادل", "ضرر", "صد", "الصد", "كومبو", "طريقة اللعب", "كيف ألعب", "كيف العب"],
-	"game_modes": ["وضع", "أوضاع", "اوضاع", "أونلاين", "اونلاين", "الإنترنت", "الانترنت", "لاعب فردي", "لاعب واحد", "لاعبين", "الكمبيوتر", "بوت", "صعوبة", "الصعوبة", "ضد الذكاء", "الخصم الآلي", "وحدي"],
+	"game_modes": ["وضع", "أوضاع", "اوضاع", "أونلاين", "اونلاين", "الإنترنت", "الانترنت", "لاعب فردي", "لاعب واحد", "لاعبين", "الكمبيوتر", "بوت", "صعوبة", "الصعوبة", "ضد الذكاء", "الخصم الآلي", "وحدي", "نموذج لغوي", "سحابي"],
 	"settings": ["إعدادات", "الإعدادات", "اعدادات", "صوت", "الصوت", "موسيقى", "ملء الشاشة", "الدقة", "اهتزاز"],
 	"greeting": ["مرحبا", "مرحباً", "السلام", "أهلا", "اهلا", "من أنت", "من انت", "صباح الخير", "مساء الخير"],
 	"off_topic": ["واجب", "الطقس", "طبخ", "وصفة", "سياسة", "رئيس", "بيتكوين", "ترجم", "رياضيات", "معادلة", "قصيدة", "فيلم", "كرة القدم", "أخبار"],
@@ -139,6 +139,9 @@ static func analyze(text: String, context: Dictionary = {}) -> Dictionary:
 	var scores := {}
 	for intent_key in _EN_KEYWORDS.keys():
 		scores[intent_key] = _count_hits(low, _EN_KEYWORDS[intent_key]) + _count_hits(low, _AR_KEYWORDS.get(intent_key, []))
+	# "API key" asks how the Genie works, not about keyboard keys.
+	var no_api := low.replace("api keys", " ").replace("api key", " ").replace("مفتاح api", " ")
+	scores["game_controls"] = _count_hits(no_api, _EN_KEYWORDS["game_controls"]) + _count_hits(no_api, _AR_KEYWORDS.get("game_controls", []))
 
 	var intent := ""
 	var intent_from_entity_only := false

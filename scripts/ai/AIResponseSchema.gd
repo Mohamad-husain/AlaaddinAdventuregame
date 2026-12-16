@@ -1,6 +1,6 @@
 class_name AIResponseSchema
 extends RefCounted
-## Structured Genie response contract shared by the local pipeline and the HTTP backend.
+## Structured Genie response contract for the local pipeline.
 ##
 ## {
 ##   "reply": String (1..1200 chars, player-facing text),
@@ -11,7 +11,7 @@ extends RefCounted
 ## }
 ## Optional "meta" (Dictionary) carries diagnostics such as request_id, latency_ms, provider.
 
-const SOURCES: Array[String] = ["local", "online", "online_mock", "cache", "faq", "knowledge"]
+const SOURCES: Array[String] = ["local", "cache", "faq", "knowledge"]
 const LANGUAGES: Array[String] = ["en", "ar"]
 const MAX_REPLY_CHARS := 1200
 const MAX_SUGGESTIONS := 3
@@ -19,11 +19,9 @@ const MAX_SUGGESTION_CHARS := 120
 
 const SOURCE_LABELS := {
 	"local": "Local AI",
-	"online": "Online AI",
-	"online_mock": "Online AI (Mock Provider - not a real LLM)",
 	"cache": "Cache",
-	"faq": "Offline FAQ (non-AI)",
-	"knowledge": "Verified Game Guide (non-AI)",
+	"faq": "Offline FAQ — non-AI",
+	"knowledge": "Verified Game Guide",
 }
 
 
@@ -81,60 +79,13 @@ static func validate(resp: Variant) -> Dictionary:
 	return {"ok": errors.is_empty(), "errors": errors}
 
 
-## Parses and validates a backend /chat body. The source is decided here from the
-## backend's `provider` field (our server code), never from text the model produced.
-## Returns {ok, response, error}.
-static func from_backend_json(body_text: String, fallback_intent: String) -> Dictionary:
-	var json := JSON.new()
-	if json.parse(body_text) != OK:
-		return {"ok": false, "error": "malformed_json"}
-	var data: Variant = json.data
-	if not (data is Dictionary):
-		return {"ok": false, "error": "malformed_json"}
-	var d: Dictionary = data
-	var provider := str(d.get("provider", ""))
-	var source := "online_mock" if provider == "mock" else "online"
-	var intent := str(d.get("intent", fallback_intent))
-	if not GeniePrompt.INTENTS.has(intent):
-		intent = fallback_intent
-	var suggestions: Array = d.get("suggested_questions", []) if d.get("suggested_questions", []) is Array else []
-	var clean_suggestions: Array = []
-	for q in suggestions:
-		if typeof(q) == TYPE_STRING and not str(q).strip_edges().is_empty():
-			clean_suggestions.append(str(q).strip_edges())
-	var resp := make(
-		str(d.get("reply", "")) if typeof(d.get("reply")) == TYPE_STRING else "",
-		str(d.get("language", "")),
-		intent,
-		source,
-		clean_suggestions,
-		{"provider": provider, "model": str(d.get("model", ""))}
-	)
-	var v := validate(resp)
-	if not v["ok"]:
-		return {"ok": false, "error": "schema_invalid: " + ", ".join(v["errors"])}
-	return {"ok": true, "response": resp}
-
-
 static func source_label(source: String) -> String:
 	return str(SOURCE_LABELS.get(source, source))
 
 
-## Names the real model behind an "online" answer from the backend's provider/model fields
-## (set by our server code, not by the model): e.g. "Online AI — Google Gemini (gemini-3.5-flash-lite)".
-## Mock, local, cache, FAQ and verified answers keep their own labels.
-const PROVIDER_NAMES := {"gemini": "Google Gemini", "anthropic": "Claude"}
-
+## Footer text for a response: "Local AI", "Cache — Local AI", "Verified Game Guide" or
+## "Offline FAQ — non-AI". Decided from the trusted `source`, never from model text.
 static func describe_source(source: String, meta: Dictionary) -> String:
-	var effective := str(meta.get("cached_from", source)) if source == "cache" else source
-	var label := source_label(effective)
-	if effective == "online":
-		var provider := str(meta.get("provider", ""))
-		if not provider.is_empty():
-			label += " — " + str(PROVIDER_NAMES.get(provider, provider))
-			var model := str(meta.get("model", ""))
-			if not model.is_empty():
-				label += " (" + model + ")"
 	if source == "cache":
-		label = "Cache — " + label
-	return label
+		return "Cache — " + source_label(str(meta.get("cached_from", "local")))
+	return source_label(source)

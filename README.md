@@ -2,8 +2,11 @@
 
 A 2D 1 VS 1 arcade fighting game set in Agrabah, built with **Godot 4.7.2 Standard** (GDScript,
 Compatibility renderer). Fight a computer opponent on Easy, Medium or Hard, or a friend on the same
-computer. A **Genie AI assistant** answers questions about the game in English and Arabic, using a
-local language model, an optional online model (Google Gemini) or a built-in offline FAQ.
+computer. A **Genie AI assistant** answers questions about the game in English and Arabic with a
+language model that runs **locally on your PC** (no internet, account or API key after the one-time
+model download), and a built-in offline FAQ.
+
+**Quick start (Windows):** clone the repository and double-click **`Run_Game.bat`**.
 
 University project, Group 5 (roles in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md)).
 
@@ -15,8 +18,9 @@ University project, Group 5 (roles in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW
 - Movement, jump, crouch, dash, light/heavy attacks, block, energy-based special abilities, combos,
   projectiles.
 - Pause, rematch, change rival, settings (audio, display, screen shake, key rebinding), saved progress.
-- Genie assistant: local LLM (NobodyWho + Qwen), optional Gemini backend, offline FAQ fallback,
-  structured and fact-checked answers, cache, rate limiting, optional voice input/output.
+- Genie assistant: fully local LLM (NobodyWho + Qwen) downloaded automatically in the game,
+  offline FAQ fallback, structured and fact-checked answers, cache, rate limiting, optional local
+  voice input/output.
 
 ## Game modes
 
@@ -103,115 +107,86 @@ Keys can be rebound in Settings (the Genie always reports the current bindings).
 Main menu → **Genie AI Assistant**. Ask about controls, fighters, specials, arenas, rules or
 modes, typed or spoken, in English or Arabic (Arabic is shown right-to-left).
 
-- **Providers** (picker on the Genie screen): **Local AI** (default), **Online AI**, **Auto**.
-  Order: Online (if selected) → Local model → Offline FAQ. Every answer shows its source: Local AI,
-  Online AI — Google Gemini (model), Online AI (Mock Provider - not a real LLM), Cache, Verified
-  Game Guide (non-AI) or Offline FAQ (non-AI).
-- **NobodyWho / Qwen (local):** NobodyWho GDExtension v13.0.0 runs Qwen2.5-1.5B-Instruct Q4_K_M
-  (GGUF, ~1.04 GB, Apache-2.0) on this PC, streamed, CPU or Vulkan GPU. No internet needed.
-- **Gemini (optional, online):** the FastAPI backend in `backend/` calls Google Gemini
-  (`gemini-3.5-flash-lite`, free tier) with your own key. The key lives only in the backend
-  environment, never in the game or Git.
+The Genie runs **entirely on this computer**. There is no cloud AI, no account and no API key;
+questions, answers and voice recordings never leave the PC. The only network use is the one-time
+download of public files (the model, the voice packages and the speech model).
+
+```
+question ─► AIService ─► cache ─► local model (NobodyWho + Qwen2.5-1.5B, on this PC) ─► fact check ─► answer
+                              └─► Offline FAQ (verified game data, non-AI) when the model is missing,
+                                  downloading, loading, too slow or gives an unusable answer
+```
+
+- **Local model:** the NobodyWho GDExtension v13.0.0 runs Qwen2.5-1.5B-Instruct Q4_K_M (GGUF,
+  1,117,320,736 bytes ≈ 1.12 GB, Apache-2.0), streamed, on the CPU or a Vulkan GPU.
+- **Automatic download:** if no verified model is found, the game downloads it from a pinned
+  Hugging Face revision in the background, with progress, speed, time left, cancel/resume and
+  retry, and checks its size and SHA-256 before using it. You can play meanwhile; the Genie
+  answers from its Offline FAQ until the model is ready, then loads it automatically.
+  Details: [docs/AI_SETUP.md](docs/AI_SETUP.md).
+- **Answer sources** (shown under every reply): **Local AI**, **Cache — Local AI**, **Verified Game
+  Guide** (exact data such as key bindings) and **Offline FAQ — non-AI**.
 - **Grounded answers:** facts come from `GameKnowledge.gd`, built from the real game data and live
-  key bindings. Controls and off-topic questions are answered from verified data directly. AI answers
-  with numbers, names or a language not backed by the facts are replaced with verified data.
-- **Structured responses:** every answer is validated as
-  `{reply, language, intent, suggested_questions, source, meta}`; the source is set by code, never
-  by the model.
-- **Cache and rate limiting:** client cache (64 entries, 10 min) and backend cache; client limit
-  1 request / 1.5 s and 8 / min, backend 20 / min per IP; back-off after quota errors.
-- **Fallback:** missing model, offline backend, timeout, quota/auth errors, malformed output →
-  next provider → Offline FAQ. The game never needs the AI to be playable.
-- **Voice (optional):** *Read replies aloud* uses the operating system's voices (TTS). The **MIC**
-  button records push-to-talk audio and transcribes it with faster-whisper in the local backend;
-  audio stays on this PC and the text is placed in the input box for you to check before sending.
+  key bindings. Controls and off-topic questions are answered from verified data directly; model
+  answers with numbers, names or a language not backed by the facts are replaced with verified data.
+- **Structured responses** `{reply, language, intent, suggested_questions, source, meta}`, a
+  64-entry / 10-minute cache, and a rate limit (1 request / 1.5 s, 8 / min).
+- **Voice (optional):** *Read replies aloud* uses the voices installed in Windows (TTS). The **MIC**
+  button records push-to-talk audio and transcribes it with faster-whisper in a small local
+  service (`backend/`, listening on 127.0.0.1 only) that `Run_Game.bat` starts; the text goes into
+  the input box for you to check before sending.
 
 **The Genie and the combat opponent are different systems:** the Genie is a chat helper and never
 controls a fighter; the VS AI opponent is the offline state machine described above.
 
-Backend architecture (optional, local only):
-
-```
-Godot game ── HTTP 127.0.0.1:8000 ──► backend/main.py (FastAPI)
-  AIService                              /health  status, provider, model, STT availability
-  (AIHttpClient)                         /chat    validation → cache → rate limit → provider
-                                                  provider: mock (default) | gemini | anthropic
-                                         /stt     faster-whisper (optional voice package)
-```
-
 ## Prerequisites
 
-- **Godot 4.7.2 Standard** (not .NET/Mono). On Windows also keep the `_console.exe` build for tests.
-- Git.
-- Optional, for the local Genie model: ~1.2 GB disk, 8 GB RAM (Vulkan GPU optional).
-- Optional, for the backend / Gemini / voice: **Python 3.12** and [uv](https://docs.astral.sh/uv/)
-  (or plain `python -m venv`); ~0.5 GB more for the Whisper model on first voice use.
+- Windows 10/11 x64 for the one-click launcher (the project itself also opens in Godot elsewhere).
+- **Godot 4.7.2 Standard** (not .NET). If it is not installed, `Run_Game.bat` offers to download
+  the official portable build (SHA-512 checked) into the project's `.tools/` folder.
+- For the Genie's local model: about 1.2 GB of free disk space and 8 GB RAM (Vulkan GPU optional).
+- Optional, for voice input: **Python 3.9–3.13** (3.12 recommended) and about 0.7 GB more disk
+  (packages ≈ 200 MB, Whisper `small` model 486,212,372 bytes). Without Python the game and the
+  typed Genie work normally.
 
-## Installation
+## Installation and first launch
 
 ```powershell
 git clone https://github.com/Mohamad-husain/AlaaddinAdventuregame.git
-cd AlaaddinAdventuregame
 ```
 
-Optional Genie local model and NobodyWho native library (Windows): double-click `setup.bat`
-(or `pwsh ./setup.ps1` on macOS/Linux). It installs the pinned NobodyWho v13.0.0 library and the
-model with checksum verification. Skip it if you only want to play; the Genie then uses its
-Offline FAQ. Details: [docs/AI_SETUP.md](docs/AI_SETUP.md).
+Then double-click **`Run_Game.bat`**. It:
 
-### Windows PowerShell notes
+1. finds Godot 4.7.2 (`-GodotExecutable`, the `ALADDIN_GODOT` variable, the last path it found,
+   `PATH`, common install folders, or a portable copy it downloads after asking);
+2. installs or verifies the pinned NobodyWho engine DLL (SHA-256) and imports the project on the
+   first run;
+3. starts the game;
+4. while you play, sets up voice input (creates `backend\.venv` and installs only missing
+   packages) and starts the local voice service on the first free port 8000–8010, reusing one
+   that is already running;
+5. when the game closes, stops the voice service — only if this launcher started it.
 
-- Run `setup.bat` rather than `.\setup.ps1` directly: Windows PowerShell 5.1 blocks unsigned
-  scripts by default, and `setup.bat` starts it with `-ExecutionPolicy Bypass` for that one run.
-- Do not activate the virtual environment with `Activate.ps1` (also blocked by the execution
-  policy); call `backend\.venv\Scripts\python.exe` directly, as in the commands below.
-- In Windows PowerShell 5.1 `curl` is an alias of `Invoke-WebRequest`; use `curl.exe`, or
-  `Invoke-RestMethod`. `&&` does not exist in 5.1: run commands on separate lines (PowerShell 7 supports it).
-- Paths with spaces (e.g. `C:\Program Files\...`) need quotes and the call operator `&`.
-- When posting Arabic JSON with `Invoke-RestMethod`, send UTF-8 bytes
-  (`[Text.Encoding]::UTF8.GetBytes($body)`), otherwise 5.1 sends the wrong encoding.
-- Environment variables are set with `$env:NAME = "value"` (not `set NAME=value`).
+On the **first launch** the game itself downloads the Genie model (≈1.12 GB, once) with a progress
+card in the corner of the menus; the Genie uses its Offline FAQ until it is done. On **later
+launches** nothing is downloaded: the verified model loads in a few seconds. **Offline**, the game
+starts and plays normally; the Genie uses the model if it is already installed, otherwise its FAQ.
 
-## Optional: backend, Gemini and voice
+`setup.bat` does the same preparation without starting the game (add `-DownloadModel` to fetch
+the model too); `powershell -ExecutionPolicy Bypass -File setup.ps1 -Mode Check` only reports what
+is installed. Everything is installed inside the project folder or the user's cache folders;
+nothing system-wide and no administrator rights.
 
-Start the backend (needed for Online AI, Auto with Gemini, and the MIC button):
+## Launching from Godot
 
-```powershell
-cd backend
-uv venv .venv --python 3.12                     # or: python -m venv .venv
-uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-Without configuration it runs the **mock** provider (labeled "not a real LLM" in the game).
-
-**Gemini (optional):** create your own key at <https://aistudio.google.com/apikey> (free tier, no
-billing). Create `backend/.env` (git-ignored) and type into it yourself:
-
-```
-GENIE_PROVIDER=gemini
-GEMINI_API_KEY=<your-key>
-GENIE_GEMINI_MODEL=gemini-3.5-flash-lite
-```
-
-Restart the backend and choose **Online AI** or **Auto** on the Genie screen. Never paste the key
-into chats, issues, code, Godot files or commits. Placeholders only: see `backend/.env.example`.
-
-**Voice input (optional):** `uv pip install --python .venv\Scripts\python.exe -r requirements-voice.txt`
-(faster-whisper; the Whisper `small` model downloads once into the Hugging Face cache outside the
-repo). Text-to-speech needs no install; Arabic replies need an Arabic Windows voice
-(Settings → Time & language → Speech).
-
-## Launching the game
-
-Open Godot 4.7.2, import `project.godot`, press **F5**, or from a terminal:
+Open `project.godot` in Godot 4.7.2 and press **F5**, or:
 
 ```powershell
 & "C:\Path\To\Godot_v4.7.2-stable_win64.exe" --path .
 ```
 
-Main scene: `scenes/menus/SplashScreen.tscn`. The game, both modes and the Offline FAQ need neither
-the model nor the backend.
+Main scene: `scenes/menus/SplashScreen.tscn`. The model download works the same way; voice input
+needs the voice service, which you can start with `setup.ps1 -Mode Launch -NoGame`.
 
 ## Running tests
 
@@ -223,43 +198,43 @@ $G = "C:\Path\To\Godot_v4.7.2-stable_win64_console.exe"
 & $G --headless --fixed-fps 60 --path . res://tests/BotAITest.tscn         # Player VS AI (simulated time)
 & $G --headless --path . --script res://tests/test_ai_integration.gd       # Genie pipeline
 & $G --headless --path . --script res://tests/test_genie_ui.gd             # Genie screen
-& $G --headless --path . --script res://tests/test_gemini_client.gd        # Gemini handling (local stub)
+& $G --headless --path . --script res://tests/test_model_provisioning.gd   # model download (local test server)
 & $G --headless --path . --script res://tests/test_stt.gd                  # speech-to-text client
 & $G --headless --path . --script res://tests/test_ai_prompt.gd            # real local model (needs GGUF)
 & $G --headless --path . -- --smoke-test-ai                                 # startup + model smoke test
-cd backend; .venv\Scripts\python.exe -m pytest -q tests                     # backend (mocked providers)
+backend\.venv\Scripts\python.exe -m pytest -q backend\tests                # voice service (no network)
 ```
 
-The live-backend sections of `test_ai_integration.gd` and `test_genie_ui.gd` use
-`GENIE_TEST_BACKEND_URL`; point it at a backend started with `GENIE_PROVIDER=mock`. Against a
-real provider the integration test skips that section unless `GENIE_TEST_ALLOW_REAL_PROVIDER=1`,
-so automated runs do not spend your Gemini quota. Key rebinding in **Settings** does not affect the
-tests: `test_ai_integration.gd` checks the Genie's controls text against your active bindings, then
-runs the exact-key checks on the shipped defaults and on a simulated custom layout in memory
-(`tests/input_binding_fixture.gd`), and restores your bindings; `user://settings.cfg` is never written.
+The download tests use small generated files and an in-process HTTP server on 127.0.0.1; they never
+download the real model. Headless runs never start a model download. Key rebinding in **Settings**
+does not affect the tests: `test_ai_integration.gd` checks the Genie's controls text against your
+active bindings, then on the shipped defaults and a simulated custom layout in memory
+(`tests/input_binding_fixture.gd`), and restores your bindings; `user://settings.cfg` is never
+written.
 
-Latest results (2026-12-03, Windows 11):
+Latest results (2026-12-16, Windows 11, RTX 3050):
 
 | Suite | Result | Kind |
 |---|---|---|
 | BattleTestSuite | 313 checks, 0 failures | automated |
 | BotAITest (VS AI: menu flow, 16 fighter/arena pairs in both modes, input isolation, pause, rounds, rules, reaction time, difficulty, hazards) | 80 passed, 0 failed | automated, real matches, fixed seeds |
-| test_ai_integration | 136 passed, 0 failed (live section against a mock backend); same result with default, the user's saved and a synthetic custom key layout | automated + mocked backend |
-| test_genie_ui | 15 passed | automated |
-| test_gemini_client | 17 passed | mocked (local HTTP stub, no key) |
-| test_stt | 29 passed, 1 skipped (live clips) | automated; live STT optional |
-| backend pytest | 83 passed, 5 skipped (opt-in real Whisper) | mocked SDKs, fake keys, no network |
-| test_ai_prompt | 18 passed, 11/11 model answers kept | real local model |
+| test_model_provisioning | 63 passed, 0 failed | automated, local HTTP test server, small generated files |
+| test_ai_integration | 163 passed, 0 failed | automated, fake local model + real pipeline |
+| test_genie_ui | 47 passed, 0 failed | automated, headless |
+| test_stt | 33 passed, 0 failed, 1 skipped (live clips not supplied) | automated |
+| backend pytest | 53 passed, 6 skipped (opt-in real Whisper) | non-loopback network blocked |
+| backend real Whisper (opt-in, cached model, network blocked) | 2 passed, 4 skipped (no clips) | real model |
+| test_ai_prompt | 23 passed, 0 failed; 12/12 model answers kept | real local model, found and SHA-256-verified by the game |
 | `--smoke-test-ai` | PASS | real local model |
+| `Run_Game.bat` | game started, voice service started/reused (port 8001 when 8000 was busy), stopped when the game closed | scripted run on the test PC |
 | Exported Windows build | not run: Godot 4.7.2 export templates are not installed on the test PC | untested (preset and filters reviewed) |
 
-**User-confirmed manual tests (2026-12-03, played by hand, not automated):** Player VS AI on
-Easy, Medium and Hard; Local Multiplayer; Rematch; the Genie's answers about game modes; real
-Google Gemini inference with the user's own key; answer caching; English and Arabic replies;
-speech-to-text (MIC) and text-to-speech (read aloud). All passed.
+Not run: a real first-launch download of the 1.12 GB model (the logic is tested against the local
+server; the existing model file was verified instead), and a launch on a PC without Python or Godot.
 
-Not tested: gamepad-only navigation of the new difficulty dialog, play-testing by people outside
-the team.
+**Earlier user-confirmed manual tests (2026-12-03, before the local-only change):** Player VS AI on
+Easy, Medium and Hard; Local Multiplayer; Rematch; Genie answers about modes; caching; English and
+Arabic replies; speech-to-text and text-to-speech. Gameplay code is unchanged since then.
 
 ## Known limitations
 
@@ -269,15 +244,16 @@ the team.
 - The bot crosses the Cave lava and Desert sand pit with running jumps; Easy sometimes falls in
   (on purpose), and the Desert's moving platform is not part of its planning.
 - The local 1.5B model's Arabic can be awkward; the fact check catches wrong facts, not style.
-- Gemini needs the backend, internet and your own key; free-tier limits are set by Google, and
-  when they are hit the game falls back to the local model. Check Google's current terms before
-  typing personal information with Online AI selected.
-- Voice input needs the backend with the voice package; Arabic names are sometimes misspelled by
-  Whisper (you can edit the text before sending).
+- The first launch needs an internet connection and ≈ 1.12 GB for the Genie model (≈ 0.7 GB more
+  for voice input); until then the Genie answers from its Offline FAQ.
+- Voice input needs Python 3.9–3.13 on Windows; Arabic names are sometimes misspelled by Whisper
+  (you can edit the text before sending). Read-aloud needs installed Windows voices.
+- The one-click launcher is Windows-only; elsewhere open the project in Godot (the model download
+  works there too) and start the voice service by hand.
 - Final artwork provenance/licensing is not recorded (see [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md)).
 - A Windows export has not been built on this branch (no export templates on the test PC). The
-  preset excludes `tests/`, `tools/` and `models/`; `backend/` has a `.gdignore`, so Godot never
-  imports or exports it, and keys live only in the git-ignored `backend/.env`.
+  preset excludes `tests/`, `tools/`, `models/` and partial downloads; `backend/` has a
+  `.gdignore`, so Godot never imports or exports it.
 
 ## Project structure
 
@@ -294,9 +270,10 @@ scripts/
 scenes/          Matching .tscn scenes (menus, gameplay, characters, arenas, ai, combat)
 resources/       CharacterData, ArenaData, themes, TileSet
 assets/          Art, audio, fonts
-addons/nobodywho/ NobodyWho extension (native libraries installed by setup, not in Git)
-models/          Local GGUF model (not in Git)
-backend/         Optional FastAPI Genie backend (chat providers, speech-to-text) and its tests
+addons/nobodywho/ NobodyWho extension (native library installed by the launcher, not in Git)
+models/          Local GGUF model, downloaded by the game (not in Git)
+backend/         Optional local voice service (faster-whisper, 127.0.0.1 only) and its tests
+Run_Game.bat     One-click launcher (setup.ps1 -Mode Launch); setup.bat prepares without launching
 tests/           Godot test suites and scenes
 docs/            Setup, AI, team and report documents
 ```
@@ -304,9 +281,9 @@ docs/            Setup, AI, team and report documents
 ## Documentation
 
 - [docs/SETUP.md](docs/SETUP.md): engine, project settings, autoloads, Grid/TileSet, export notes.
-- [docs/AI_SETUP.md](docs/AI_SETUP.md): Genie setup (local model, backend, Gemini, voice), tests, troubleshooting.
+- [docs/AI_SETUP.md](docs/AI_SETUP.md): Genie model download, sizes, offline use, voice, tests, troubleshooting.
 - [docs/ROLE4_AI_INTEGRATION.md](docs/ROLE4_AI_INTEGRATION.md): AI design (Genie pipeline and VS AI bot), requirements map, test evidence.
-- [backend/README.md](backend/README.md): backend API, configuration, error codes, security.
+- [backend/README.md](backend/README.md): local voice service API, options, error codes.
 - [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md): team roles and Git workflow.
 - [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md): asset and third-party credits.
 - [models/README.md](models/README.md): model file and path resolution.
@@ -321,8 +298,7 @@ docs/            Setup, AI, team and report documents
 Group 5: Role 1 UI/UX, Role 2 GDScript gameplay and integration, Role 3 multiplayer, Role 4 AI
 integration (Genie and the VS AI opponent on this branch). See
 [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md). Do not commit model weights, `.godot/`, exports,
-native binaries, `backend/.env`, virtual environments, caches or recordings.
+native binaries, partial downloads, virtual environments, caches, recordings or private files.
 
-Third-party: Godot Engine (MIT), NobodyWho (MIT), Qwen2.5-1.5B-Instruct GGUF (Apache-2.0), Cairo
-font (SIL OFL), FastAPI/Pydantic (MIT), google-genai (Apache-2.0), faster-whisper (MIT) with
-OpenAI Whisper weights (MIT). Full list and art notes: [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md).
+Third-party: Godot Engine (MIT), NobodyWho (EUPL-1.2), Qwen2.5-1.5B-Instruct GGUF (Apache-2.0), Cairo
+font (SIL OFL), FastAPI/Pydantic (MIT), faster-whisper (MIT) with OpenAI Whisper weights (MIT). Full list and art notes: [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md).

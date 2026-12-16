@@ -1,13 +1,15 @@
 extends SceneTree
 ## Role 4 AI integration tests (no GGUF inference needed; runs in a few seconds).
 ## Covers game knowledge accuracy, intent/context analysis, input validation, sanitizing,
-## grounding checks, response schema, cache, rate limiting, HTTP timeout/cancellation,
-## backend-unavailable fallback, stale-response protection and secret scanning.
-## If the FastAPI backend is running (mock provider), the live HTTP pipeline is tested too.
+## grounding checks, response schema and source labels, cache, rate limiting, the local
+## pipeline (streaming, Stop, timeout, stale answers) through a fake NobodyWho chat,
+## FAQ fallback while the model is unavailable, the loopback-only voice URL, removal of the
+## cloud providers, and secret scanning. Real inference: test_ai_prompt.gd.
 ##
 ## Run:  Godot_console --headless --path . --script res://tests/test_ai_integration.gd
 
 const Bindings := preload("res://tests/input_binding_fixture.gd")
+const FakeChat := preload("res://tests/fixtures/fake_local_chat.gd")
 
 var _passed := 0
 var _failed := 0
@@ -16,6 +18,7 @@ var ai: Node
 ## The player's live key bindings (from user://settings.cfg), restored before quitting.
 var _live_bindings: Dictionary = {}
 var _settings_md5_before := ""
+var _saved_mgr: Dictionary = {}
 
 
 func _init() -> void:
@@ -26,8 +29,8 @@ func _init() -> void:
 	await process_frame
 	ai = root.get_node("AIService")
 	# Never touch the player's saved AI settings from tests: set fields directly.
-	ai.provider_mode = "local"
 	ai.local_model_enabled = false
+	ai.auto_initialize = false
 
 	print("=== Role 4 AI integration tests ===")
 	# Key bindings: check the player's active layout as it is, then run every exact-key check
@@ -50,9 +53,10 @@ func _init() -> void:
 	_test_secret_scan()
 	await _test_service_faq_pipeline()
 	await _test_rate_limit_through_service()
-	await _test_backend_unavailable_fallback()
+	await _test_local_unavailable_fallback()
+	await _test_local_pipeline_with_fake_chat()
 	await _test_http_timeout_and_cancel()
-	await _test_live_backend()
+	_test_no_cloud_no_env()
 	_restore_live_bindings()
 
 	print("\nAI_INTEGRATION passed=%d failed=%d skipped=%d" % [_passed, _failed, _skipped])
@@ -175,7 +179,8 @@ func _test_knowledge_characters_rules() -> void:
 	_check(diff.contains("Easy") and diff.contains("Medium") and diff.contains("Hard") and diff.contains("same fighter stats"), "Difficulty text: three levels, no stat cheating")
 	_check(GameKnowledge.get_combat_ai_text("en").contains("does not use a language model") and GameKnowledge.get_combat_ai_text("ar").contains("نموذجاً لغوياً"), "Combat AI is explained as separate from the Genie LLM (EN/AR)")
 	var mode_facts := GameKnowledge.get_facts("game_modes", {}, "en")
-	_check(mode_facts.size() == 3, "game_modes facts = modes + difficulties + combat AI")
+	_check(mode_facts.size() == 4 and mode_facts[3] == GameKnowledge.get_genie_ai_text("en"), "game_modes facts = modes + difficulties + combat AI + local Genie")
+	_check(GameKnowledge.get_genie_ai_text("en").contains("API key") and GameKnowledge.get_genie_ai_text("en").contains("separate from the combat") and GameKnowledge.get_genie_ai_text("ar").contains("API"), "Genie explains it runs locally, needs no API key and is separate from the combat AI (EN/AR)")
 	_check(GameKnowledge.get_suggestions("game_modes", "en").has("What are the AI difficulty levels?"), "game_modes suggestion asks about difficulties")
 	_check(GameKnowledge.get_overview_text("en").contains("computer opponent") and GameKnowledge.get_overview_text("ar").contains("الكمبيوتر"), "Overview mentions the computer opponent (EN/AR)")
 	_check(GameKnowledge.get_energy_text("en").contains("75%"), "Block reduces damage by 75%")
@@ -286,13 +291,17 @@ func _test_schema() -> void:
 	var too_many := good.duplicate()
 	too_many["suggested_questions"] = ["a", "b", "c", "d"]
 	_check(not AIResponseSchema.validate(too_many)["ok"], "Too many suggestions rejected")
-	_check(not AIResponseSchema.from_backend_json("{not json", "greeting")["ok"], "Malformed JSON rejected")
-	_check(not AIResponseSchema.from_backend_json("[1,2]", "greeting")["ok"], "Non-object JSON rejected")
-	_check(not AIResponseSchema.from_backend_json('{"reply": "", "language": "en", "intent": "greeting"}', "greeting")["ok"], "Empty reply rejected")
-	var mock := AIResponseSchema.from_backend_json('{"reply": "Hi!", "language": "en", "intent": "greeting", "suggested_questions": [], "provider": "mock", "source": "local"}', "greeting")
-	_check(mock["ok"] and mock["response"]["source"] == "online_mock", "Mock provider labeled online_mock; untrusted 'source' claim ignored")
-	var real := AIResponseSchema.from_backend_json('{"reply": "Hi!", "language": "en", "intent": "bogus", "suggested_questions": ["Q?"], "provider": "anthropic"}', "greeting")
-	_check(real["ok"] and real["response"]["source"] == "online" and real["response"]["intent"] == "greeting", "Real provider labeled online; invalid intent replaced")
+	var empty_reply := good.duplicate()
+	empty_reply["reply"] = "  "
+	_check(not AIResponseSchema.validate(empty_reply)["ok"], "Empty reply rejected")
+	for cloud_src in ["online", "online_mock"]:
+		var c := good.duplicate()
+		c["source"] = cloud_src
+		_check(not AIResponseSchema.validate(c)["ok"], "Removed cloud source '%s' is no longer valid" % cloud_src)
+	_check(AIResponseSchema.describe_source("local", {}) == "Local AI", "Label: Local AI")
+	_check(AIResponseSchema.describe_source("cache", {"cached_from": "local"}) == "Cache — Local AI", "Label: Cache — Local AI")
+	_check(AIResponseSchema.describe_source("knowledge", {}) == "Verified Game Guide", "Label: Verified Game Guide")
+	_check(AIResponseSchema.describe_source("faq", {}) == "Offline FAQ — non-AI", "Label: Offline FAQ — non-AI")
 
 
 func _test_cache() -> void:
@@ -406,11 +415,12 @@ func _test_rate_limit_through_service() -> void:
 	_check(a["status"] == "ok" and b["status"] == "rejected" and b["reason"] == "rate_limited" and int(b["retry_after_ms"]) > 0, "Second LLM-bound question within cooldown is rejected")
 	var verified: Dictionary = await ai.ask("What are the controls?")
 	_check(verified["status"] == "ok", "Verified (non-LLM) answers are not rate limited")
-	# Duplicate / concurrent request while busy
+	# Duplicate / concurrent request while busy (a slow fake local model keeps it in flight)
+	if not ai.is_plugin_available():
+		_skip("NobodyWho not installed: busy-duplicate check needs the local path")
+		return
 	ai.rate_limiter.reset()
-	ai.provider_mode = "online"
-	ai.backend_url = "http://127.0.0.1:%d" % _closed_port()
-	ai._backend_down_until_ms = 0
+	var fake := _install_fake_local(["The ", "Cave ", "of ", "Wonders ", "has ", "lava. "], 0.1)
 	var state := {"done": false}
 	var runner := func():
 		await ai.ask("Which arena has lava?")
@@ -420,29 +430,120 @@ func _test_rate_limit_through_service() -> void:
 	_check(second["status"] == "rejected" and second["reason"] == "busy", "Duplicate request while busy is rejected")
 	while not state["done"]:
 		await process_frame
-	ai.provider_mode = "local"
+	_check(fake.asked.size() == 1, "Only one generation was started")
+	_remove_fake_local()
 
 
-func _test_backend_unavailable_fallback() -> void:
-	print("[service] online backend unavailable -> fallback")
+func _test_local_unavailable_fallback() -> void:
+	print("[service] local model unavailable -> Offline FAQ")
 	ai.rate_limiter.reset()
 	ai.cache.clear()
-	ai.provider_mode = "online"
-	ai.backend_url = "http://127.0.0.1:%d" % _closed_port()
-	ai.online_timeout_sec = 8.0
-	ai._backend_down_until_ms = 0
+	ai.local_model_enabled = true
+	var mgr: Node = root.get_node("LocalModelManager")
+	var saved: String = mgr.state
+	var chain_states := {}
+	for st in ["missing", "downloading", "verifying", "failed", "paused"]:
+		mgr._set_state(st)
+		chain_states[st] = ai._provider_chain()
+		ai.rate_limiter.reset()
+		var r: Dictionary = await ai.ask("Tell me about the Royal Palace arena.")
+		_check(r["status"] == "ok" and r["response"]["source"] == "faq" and str(r["response"]["meta"].get("local_ai", "")) == st, "Model %s -> Offline FAQ answers (local_ai=%s)" % [st, r["response"]["meta"].get("local_ai", "")])
+	_check(chain_states.values().all(func(c): return c == ["faq"]), "Without a ready model the chain is FAQ only (no other provider exists)")
+	_check(ai.resolve_model_path().is_empty() and not ai.is_model_available(), "Unverified or partial files are never offered to the loader")
+	var ok: bool = await ai.load_model()
+	_check(not ok and ai.get_last_error().contains("not installed"), "load_model() explains the model is not installed yet")
+	mgr._set_state(saved)
+	ai.local_model_enabled = false
+
+
+func _install_fake_local(tokens: Array, delay: float) -> RefCounted:
+	var fake := FakeChat.new(self, tokens, delay)
+	var mgr: Node = root.get_node("LocalModelManager")
+	_saved_mgr = {"state": mgr.state, "path": mgr._model_path}
+	mgr.state = "ready" # set directly: no model_ready signal, so nothing auto-loads
+	mgr._model_path = "C:/fake/fake-model.gguf"
+	ai.local_model_enabled = true
+	ai._model = fake
+	ai._chat = fake
+	ai._loaded_path = "C:/fake/fake-model.gguf"
+	return fake
+
+
+func _remove_fake_local() -> void:
+	var mgr: Node = root.get_node("LocalModelManager")
+	ai.release_model()
+	mgr.state = _saved_mgr.get("state", "unchecked")
+	mgr._model_path = _saved_mgr.get("path", "")
+	ai.local_model_enabled = false
+
+
+func _test_local_pipeline_with_fake_chat() -> void:
+	print("[service] local pipeline: streaming, labels, cache, Stop, timeout, stale answers")
+	if not ai.is_plugin_available():
+		_skip("NobodyWho not installed: local pipeline checks skipped")
+		return
+	ai.rate_limiter.reset()
+	ai.cache.clear()
+	var fake := _install_fake_local(["Jafar ", "fights ", "with ", "the ", "Shadow ", "Orb. "], 0.02)
+	var partials: Array = []
+	var on_progress := func(_rid, text, provider): partials.append([text, provider])
+	ai.request_progress.connect(on_progress)
+	var r: Dictionary = await ai.ask("Tell me about Jafar.")
+	ai.request_progress.disconnect(on_progress)
+	_check(r["status"] == "ok" and r["response"]["source"] == "local" and str(r["response"]["reply"]).contains("Shadow Orb"), "Answer generated by the local model (source=local)")
+	_check(partials.size() >= 3 and partials.all(func(p): return p[1] == "local"), "Tokens streamed to the UI from the local provider")
+	_check(str(fake.asked[0]).contains("Jafar"), "Grounded user message sent to the local model")
+	ai.rate_limiter.reset()
+	var again: Dictionary = await ai.ask("Tell me about Jafar.")
+	_check(again["response"]["source"] == "cache" and AIResponseSchema.describe_source("cache", again["response"]["meta"]) == "Cache — Local AI", "Repeat question served from cache, labelled 'Cache — Local AI'")
+	_check(fake.asked.size() == 1, "Cached answer did not run the model again")
+
+	# Stop
+	ai.rate_limiter.reset()
+	ai.cache.clear()
+	fake.tokens = ["The ", "Royal ", "Palace ", "is ", "a ", "grand ", "arena. "]
+	fake.token_delay = 0.2
+	create_timer(0.3).timeout.connect(func(): ai.cancel_generation())
+	var t0 := Time.get_ticks_msec()
+	var c: Dictionary = await ai.ask("Tell me about the Royal Palace")
+	_check(c["status"] == "cancelled" and Time.get_ticks_msec() - t0 < 1500, "Stop cancels local generation quickly (%d ms)" % (Time.get_ticks_msec() - t0))
+	_check(not ai.is_busy() and not ai.is_generating(), "Service is idle after Stop")
+
+	# Clear during generation: the answer is discarded
+	var completed: Array = []
+	var on_done := func(rid, _resp): completed.append(rid)
+	ai.request_completed.connect(on_done)
+	ai.rate_limiter.reset()
+	create_timer(0.3).timeout.connect(func(): ai.clear_conversation())
+	var s: Dictionary = await ai.ask("Tell me about the Arabian Desert")
+	_check(s["status"] == "cancelled" and not completed.has(s["request_id"]), "Clear Chat discards the pending answer (no stale completion)")
+	ai.request_completed.disconnect(on_done)
+
+	# Timeout: nothing generated in time -> Offline FAQ
+	ai.rate_limiter.reset()
+	ai.cache.clear()
+	fake.tokens = ["Slow."]
+	fake.token_delay = 2.0
+	var saved_timeout: float = ai.local_timeout_sec
+	ai.local_timeout_sec = 0.4
 	var fallbacks: Array = []
 	var cb := func(_rid, from_p, reason): fallbacks.append([from_p, reason])
 	ai.provider_fallback.connect(cb)
-	var r: Dictionary = await ai.ask("What are the match rules?")
+	t0 = Time.get_ticks_msec()
+	var tr: Dictionary = await ai.ask("Tell me about the Cave of Wonders")
 	ai.provider_fallback.disconnect(cb)
-	_check(r["status"] == "ok" and r["response"]["source"] == "faq", "Unreachable backend falls back to Offline FAQ")
-	_check(fallbacks.size() >= 1 and fallbacks[0][0] == "online" and fallbacks[0][1] == "backend_unavailable", "Fallback reason reported as backend_unavailable")
-	var health: Dictionary = await ai.check_backend_health()
-	_check(health["state"] == "offline", "Health check reports offline backend")
-	_check(not ai._provider_chain().has("online"), "Backend skipped while in retry cooldown")
-	ai.online_timeout_sec = 12.0
-	ai.provider_mode = "local"
+	_check(tr["status"] == "ok" and tr["response"]["source"] == "faq" and Time.get_ticks_msec() - t0 < 2500, "Local timeout falls back to the Offline FAQ (%d ms)" % (Time.get_ticks_msec() - t0))
+	_check(fallbacks.size() == 1 and fallbacks[0] == ["local", "timeout"], "Fallback reason reported as local timeout")
+	ai.local_timeout_sec = saved_timeout
+
+	# Ungrounded answer -> replaced by verified data
+	ai.rate_limiter.reset()
+	ai.cache.clear()
+	fake.tokens = ["Jasmine ", "deals ", "999 ", "damage ", "with ", "her ", "special. "]
+	fake.token_delay = 0.01
+	var g: Dictionary = await ai.ask("What is Jasmine's special ability?")
+	_check(g["response"]["source"] == "knowledge" and g["response"]["meta"].has("replaced_reason"), "Invented number rejected by the grounding check -> Verified Game Guide")
+	_remove_fake_local()
 
 
 ## A loopback port that was just free: connecting to it is refused immediately.
@@ -479,76 +580,51 @@ func _test_http_timeout_and_cancel() -> void:
 	var http := AIHttpClient.new()
 	root.add_child(http)
 	var t0 := Time.get_ticks_msec()
-	var r: Dictionary = await http.request_json(HTTPClient.METHOD_POST, "http://127.0.0.1:%d/chat" % port, {"message": "hi"}, 1.0)
+	var r: Dictionary = await http.request_json(HTTPClient.METHOD_POST, "http://127.0.0.1:%d/stt" % port, {"audio_wav_base64": "AAAA"}, 1.0)
 	var elapsed := Time.get_ticks_msec() - t0
-	_check(r["error"] == "timeout" and elapsed < 3000, "Silent backend times out after ~1 s (%d ms)" % elapsed)
+	_check(r["error"] == "timeout" and elapsed < 3000, "Silent local service times out after ~1 s (%d ms)" % elapsed)
+	# The voice health check uses the same client: a silent service is reported, not waited on.
+	var saved_url: String = ai.voice_service_url
+	var saved_health: float = ai.health_timeout_sec
+	ai.voice_service_url = "http://127.0.0.1:%d" % port
+	ai.health_timeout_sec = 1.0
+	var vh: Dictionary = await ai.check_voice_service()
+	_check(vh["state"] == "offline", "Voice health check on a silent port -> offline")
+	ai.voice_service_url = "http://127.0.0.1:%d" % _closed_port()
+	vh = await ai.check_voice_service()
+	_check(vh["state"] == "offline", "Voice health check with no service -> offline (game keeps running)")
+	ai.voice_service_url = saved_url
+	ai.health_timeout_sec = saved_health
 
-	# Service-level cancellation + stale protection
-	ai.rate_limiter.reset()
-	ai.cache.clear()
-	ai.provider_mode = "online"
-	ai.backend_url = "http://127.0.0.1:%d" % port
-	ai._backend_down_until_ms = 0
-	ai.online_timeout_sec = 5.0
-	ai._backend_status = {"state": "online"}
-	var completed: Array = []
-	var on_done := func(rid, _resp): completed.append(rid)
-	ai.request_completed.connect(on_done)
-	create_timer(0.3).timeout.connect(func(): ai.cancel_generation())
-	t0 = Time.get_ticks_msec()
-	var c: Dictionary = await ai.ask("Tell me about the Royal Palace")
-	elapsed = Time.get_ticks_msec() - t0
-	_check(c["status"] == "cancelled" and elapsed < 2000, "Stop cancels an in-flight HTTP request quickly (%d ms)" % elapsed)
-	_check(not ai.is_busy(), "Service is idle after cancellation")
-
-	ai.rate_limiter.reset()
-	ai._backend_status = {"state": "online"}
-	create_timer(0.3).timeout.connect(func(): ai.clear_conversation())
-	var s: Dictionary = await ai.ask("Tell me about the Arabian Desert")
-	_check(s["status"] == "cancelled" and not completed.has(s["request_id"]), "Clear Chat discards the pending answer (no stale completion)")
-	ai.request_completed.disconnect(on_done)
-
-	ai.rate_limiter.reset()
-	ai.online_timeout_sec = 1.0
-	ai._backend_status = {"state": "online"} # pretend /health passed so /chat itself times out
-	var tr: Dictionary = await ai.ask("Tell me about the Cave of Wonders")
-	_check(ai.get_backend_status()["state"] == "offline", "A /chat timeout marks the backend offline")
-	_check(tr["status"] == "ok" and tr["response"]["source"] == "faq", "Backend timeout falls back to Offline FAQ %s" % ("" if tr["status"] == "ok" else str(tr)))
-
-	ai.online_timeout_sec = 12.0
-	ai.provider_mode = "local"
 	accept_timer.queue_free()
 	http.queue_free()
 	server.stop()
 
 
-func _test_live_backend() -> void:
-	print("[backend] live FastAPI pipeline (optional)")
-	var url := OS.get_environment("GENIE_TEST_BACKEND_URL")
-	if url.is_empty():
-		url = "http://127.0.0.1:8000"
-	ai.backend_url = url
-	ai._backend_down_until_ms = 0
-	var health: Dictionary = await ai.check_backend_health()
-	if health["state"] != "online":
-		_skip("Backend not running at %s (start backend to test the live HTTP pipeline)" % url)
-		return
-	print("    backend provider=", health.get("provider"), " model=", health.get("model"))
-	# Never spend a real provider's quota from an automated run unless explicitly asked to.
-	if health.get("provider") != "mock" and OS.get_environment("GENIE_TEST_ALLOW_REAL_PROVIDER") != "1":
-		_skip("Backend at %s uses a real provider (%s); set GENIE_TEST_ALLOW_REAL_PROVIDER=1 to include it, or run a mock backend" % [url, health.get("provider")])
-		return
-	ai.provider_mode = "online"
-	ai.rate_limiter.reset()
-	ai.cache.clear()
-	var r: Dictionary = await ai.ask("What is Jasmine's special ability?")
-	var expected_source := "online_mock" if health.get("provider") == "mock" else "online"
-	_check(r["status"] == "ok" and r["response"]["source"] in [expected_source, "knowledge"], "Online answer received via HTTP (source=%s)" % r["response"]["source"])
-	_check(AIResponseSchema.validate(r["response"])["ok"], "Online response passes schema validation")
-	ai.rate_limiter.reset()
-	var again: Dictionary = await ai.ask("What is Jasmine's special ability?")
-	_check(again["response"]["source"] == "cache" or r["response"]["source"] == "knowledge", "Repeated question served from cache")
-	ai.rate_limiter.reset()
-	var ar: Dictionary = await ai.ask("ما هي القدرة الخاصة لياسمين؟")
-	_check(ar["status"] == "ok" and ar["response"]["language"] == "ar", "Arabic question through backend answered in Arabic")
-	ai.provider_mode = "local"
+func _test_no_cloud_no_env() -> void:
+	print("[local-only] no cloud providers, no API keys, no .env, loopback voice service")
+	for prop in ["provider_mode", "backend_url", "online_timeout_sec"]:
+		_check(not (prop in ai), "AIService has no '%s' any more" % prop)
+	for method in ["set_provider_mode", "set_backend_url", "check_backend_health", "_run_online"]:
+		_check(not ai.has_method(method), "AIService has no %s()" % method)
+	_check(not ResourceLoader.exists("res://tests/test_gemini_client.gd"), "Cloud client test removed with the cloud client")
+	var runtime: Array[String] = []
+	for d in ["res://autoload", "res://scripts"]:
+		_collect_files(d, runtime)
+	var offenders: Array[String] = []
+	var needles := ["gemini", "anthropic", "generativelanguage", "x-api-key", "api_key", "load_dotenv", "\".env\"", "/chat\""]
+	for f in runtime:
+		var t := FileAccess.get_file_as_string(f).to_lower()
+		for n in needles:
+			if t.contains(n):
+				offenders.append("%s (%s)" % [f, n])
+	_check(offenders.is_empty(), "Game scripts contain no cloud provider, API key or .env code %s" % str(offenders))
+	_check(not FileAccess.file_exists("res://backend/.env.example"), "Public cloud configuration template removed")
+	# The voice service may only ever be a loopback address.
+	var saved: String = ai.voice_service_url
+	_check(not ai.set_voice_service_url("http://example.com:8000"), "Non-loopback voice URL refused")
+	_check(not ai.set_voice_service_url("https://api.example.com"), "HTTPS remote voice URL refused")
+	_check(not ai.set_voice_service_url("http://192.168.1.5:8000"), "LAN voice URL refused")
+	_check(ai.set_voice_service_url("http://127.0.0.1:8123") and ai.voice_service_url == "http://127.0.0.1:8123", "Loopback voice URL accepted")
+	_check(ai.is_loopback_url("http://localhost:8000") and ai.is_loopback_url("http://[::1]:8000"), "localhost and ::1 count as loopback")
+	ai.voice_service_url = saved

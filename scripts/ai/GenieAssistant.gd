@@ -1,16 +1,21 @@
 extends Control
 ## Genie AI Assistant screen.
 ##
-## Talks only to the AIService autoload, which picks the provider (Local NobodyWho model,
-## optional Online backend, or the Offline FAQ) and returns a validated response with a
-## trusted `source`. Every UI update is keyed by request id, so an answer that arrives after
+## Talks only to the AIService autoload, which answers with the local NobodyWho model on this
+## PC, or with the Offline FAQ / verified game guide when the model is not ready, and returns a
+## validated response with a trusted `source`. The left panel shows the local model's setup
+## (checking, downloading with progress, verifying, initializing, ready, failed) and the voice
+## service. Every UI update is keyed by request id, so an answer that arrives after
 ## Stop / Clear / Back is never shown.
 
 @onready var genie_sprite: AnimatedSprite2D = %GenieSprite
 @onready var status_label: Label = %StatusLabel
 @onready var model_info_label: Label = %ModelInfoLabel
-@onready var provider_select: OptionButton = %ProviderSelect
-@onready var backend_status_label: Label = %BackendStatusLabel
+@onready var local_ai_label: Label = %LocalAiStatusLabel
+@onready var model_progress: ProgressBar = %ModelProgress
+@onready var model_progress_label: Label = %ModelProgressLabel
+@onready var btn_model_action: Button = %BtnModelAction
+@onready var voice_status_label: Label = %VoiceStatusLabel
 @onready var chat_scroll: ScrollContainer = %ChatScroll
 @onready var chat_list: VBoxContainer = %ChatList
 @onready var prompt_input: LineEdit = %PromptInput
@@ -39,8 +44,10 @@ const MIC_ERRORS := {
 	"too_short": "That was too short — hold on a little longer while speaking.",
 	"silent": "I heard only silence. Check the microphone and speak closer.",
 	"no_speech": "I couldn't make out any words. Please try again.",
-	"stt_unavailable": "Voice input needs the backend's optional voice package (see docs/AI_SETUP.md).",
-	"stt_backend_unavailable": "Voice input needs the local Genie backend running (see docs/AI_SETUP.md).",
+	"stt_unavailable": "Voice input needs the local voice service's speech package (start the game with Run_Game.bat; see docs/AI_SETUP.md).",
+	"stt_backend_unavailable": "The local voice service is not running. Start the game with Run_Game.bat (see docs/AI_SETUP.md).",
+	"stt_model_downloading": "The speech model is still being prepared on this PC — try again in a moment.",
+	"stt_model_missing": "The speech model is not installed and could not be downloaded (internet needed once).",
 	"stt_timeout": "Speech recognition took too long. Please try again.",
 	"stt_busy": "Speech recognition is busy — try again in a moment.",
 	"audio_too_long": "That recording was too long (15 s max).",
@@ -51,8 +58,7 @@ const MIC_ERRORS := {
 var _recorder: SpeechRecorder
 var _mic_state := "idle"
 
-const PROVIDER_MODES := ["local", "online", "auto"]
-const PROVIDER_ITEMS := ["Local AI (offline)", "Online AI (backend)", "Auto (Online → Local → FAQ)"]
+const VOICE_POLL_SEC := 3.0
 const START_SUGGESTIONS := [
 	"What are Player 1's controls?",
 	"What is Aladdin's special ability?",
@@ -67,12 +73,13 @@ var _pending_bubble: Dictionary = {} ## {panel, header, body, footer}
 var _pending_partial := ""
 var _last_prompt := ""
 var _dots_time := 0.0
+var _voice_poll_left := 0.0
+var _voice_poll_running := false
 
 
 func _ready() -> void:
 	AudioManager.play_bgm("bgm_menu")
 	_setup_genie_sprite()
-	_setup_provider_select()
 	_set_suggestions(START_SUGGESTIONS)
 	prompt_input.max_length = GeniePrompt.MAX_INPUT_CHARS
 
@@ -83,19 +90,22 @@ func _ready() -> void:
 	btn_retry.pressed.connect(_on_retry_pressed)
 	btn_faq.pressed.connect(_on_faq_pressed)
 	btn_back.pressed.connect(_on_back_pressed)
+	btn_model_action.pressed.connect(_on_model_action_pressed)
 	_setup_voice()
 	_setup_mic()
 	_connect_ai_signals()
 
 	_add_bubble("Genie", WELCOME, false)
-	_update_backend_label(AIService.get_backend_status())
 	_refresh_controls()
+	_update_local_ai_ui()
+	_update_voice_label(AIService.get_voice_status())
 
 	# Load the local model when entering this screen (never during matches).
 	if AIService.local_model_enabled and AIService.is_model_available() and not AIService.is_model_loaded():
 		AIService.load_model()
-	if AIService.provider_mode != "local":
-		AIService.check_backend_health()
+	elif LocalModelManager.state == "unchecked":
+		LocalModelManager.check_models()
+	_poll_voice()
 	call_deferred("_focus_input")
 
 
@@ -108,6 +118,9 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_voice_poll_left -= delta
+	if _voice_poll_left <= 0.0 and not _voice_poll_running:
+		_poll_voice()
 	if _mic_state == "recording":
 		_update_mic_ui() # live timer and level meter
 	# Simple "thinking" indicator until the first streamed text arrives.
@@ -146,7 +159,8 @@ func _connect_ai_signals() -> void:
 		[AIService.request_cancelled, _on_request_cancelled],
 		[AIService.request_rejected, _on_request_rejected],
 		[AIService.provider_fallback, _on_provider_fallback],
-		[AIService.backend_status_changed, _update_backend_label],
+		[AIService.voice_status_changed, _update_voice_label],
+		[LocalModelManager.status_changed, _on_model_setup_status],
 	]
 	for p in pairs:
 		var sig: Signal = p[0]
@@ -302,26 +316,6 @@ func _update_mic_ui() -> void:
 			btn_mic.text = "MIC"
 
 
-func _setup_provider_select() -> void:
-	provider_select.clear()
-	for i in PROVIDER_ITEMS.size():
-		provider_select.add_item(PROVIDER_ITEMS[i], i)
-	provider_select.select(maxi(0, PROVIDER_MODES.find(AIService.provider_mode)))
-	provider_select.item_selected.connect(_on_provider_selected)
-
-
-func _on_provider_selected(index: int) -> void:
-	AudioManager.play_click()
-	var mode: String = PROVIDER_MODES[index]
-	AIService.set_provider_mode(mode)
-	if mode == "local":
-		_update_backend_label(AIService.get_backend_status())
-	else:
-		backend_status_label.text = "Backend: checking..."
-		AIService.check_backend_health()
-	_set_status("Provider: " + PROVIDER_ITEMS[index], Constants.COLOR_TURQUOISE_BRIGHT)
-
-
 func _set_suggestions(questions: Array) -> void:
 	for c in suggestions_row.get_children():
 		c.queue_free()
@@ -382,9 +376,23 @@ func _on_stop_pressed() -> void:
 func _on_retry_pressed() -> void:
 	AudioManager.play_click()
 	if _last_prompt.is_empty():
-		AIService.load_model()
+		if AIService.is_model_available():
+			AIService.load_model()
+		else:
+			LocalModelManager.start_download(true)
 	elif not _is_busy():
 		_submit_question(_last_prompt)
+
+
+## Download / Cancel / Resume / Retry for the local model, depending on its state.
+func _on_model_action_pressed() -> void:
+	AudioManager.play_click()
+	match str(LocalModelManager.state):
+		"downloading":
+			LocalModelManager.cancel_download()
+		"missing", "paused", "failed":
+			LocalModelManager.start_download(true)
+	_update_local_ai_ui()
 
 
 func _on_faq_pressed() -> void:
@@ -433,11 +441,8 @@ func _on_request_started(rid: int, _info: Dictionary) -> void:
 		_refresh_controls()
 
 
-func _on_request_progress(rid: int, partial: String, provider: String) -> void:
+func _on_request_progress(rid: int, partial: String, _provider: String) -> void:
 	if rid != _pending_rid or _pending_bubble.is_empty():
-		return
-	if provider == "online" and partial.is_empty():
-		_set_status("Asking the Online AI backend...", Constants.COLOR_PURPLE_BRIGHT)
 		return
 	if partial.is_empty():
 		return
@@ -458,7 +463,7 @@ func _on_request_completed(rid: int, response: Dictionary) -> void:
 	if src in ["faq", "knowledge"] and response.get("meta", {}).has("replaced_reason"):
 		_set_status("AI answer failed the fact check — showing verified game data.", Constants.COLOR_GOLD_BRIGHT)
 	elif src == "faq":
-		_set_status("No AI provider available — Offline FAQ (non-AI).", Constants.COLOR_GOLD_BRIGHT)
+		_set_status(_faq_reason_text(), Constants.COLOR_GOLD_BRIGHT)
 		btn_retry.visible = true
 	else:
 		_set_status("Genie AI Ready", Constants.COLOR_TURQUOISE_BRIGHT)
@@ -497,56 +502,162 @@ func _on_request_rejected(reason: String, retry_after_ms: int) -> void:
 	_finish_pending()
 
 
-func _on_provider_fallback(rid: int, from_provider: String, reason: String) -> void:
+func _on_provider_fallback(rid: int, _from_provider: String, reason: String) -> void:
 	if rid != _pending_rid:
 		return
-	var provider_name := "Online AI" if from_provider == "online" else "Local AI"
-	_set_status("%s unavailable (%s) — trying the next option..." % [provider_name, reason.replace("_", " ")], Constants.COLOR_GOLD_BRIGHT)
+	_set_status("Local AI unavailable (%s) — using the Offline FAQ..." % reason.replace("_", " "), Constants.COLOR_GOLD_BRIGHT)
 
 
-func _update_backend_label(status: Dictionary) -> void:
-	if backend_status_label == null:
+## Why the answer came from the Offline FAQ, in the player's terms.
+func _faq_reason_text() -> String:
+	match str(AIService.get_local_ai_status().get("state", "")):
+		"downloading":
+			return "Local AI is still downloading — answered from the Offline FAQ (non-AI)."
+		"verifying", "checking", "unchecked":
+			return "Local AI is being checked — answered from the Offline FAQ (non-AI)."
+		"initializing":
+			return "Local AI is starting — answered from the Offline FAQ (non-AI)."
+		"plugin_missing":
+			return "Local AI engine (NobodyWho) not installed — Offline FAQ (non-AI). Run Run_Game.bat."
+		"missing", "paused", "failed":
+			return "Local AI model not installed — Offline FAQ (non-AI)."
+	return "Local AI could not answer — Offline FAQ (non-AI)."
+
+
+func _on_model_setup_status(_status: Dictionary) -> void:
+	_update_local_ai_ui()
+
+
+## Left panel: local model state, download progress and the matching action button.
+func _update_local_ai_ui() -> void:
+	if local_ai_label == null or not is_inside_tree():
 		return
-	if AIService.provider_mode == "local":
-		backend_status_label.text = "Backend: not used in Local mode"
-		backend_status_label.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95, 1))
-		return
-	match str(status.get("state", "unknown")):
-		"online":
-			var prov := str(status.get("provider", ""))
-			var text := "Backend: online — %s" % prov
-			if prov == "mock":
-				text += " (mock, not a real LLM)"
-			elif AIResponseSchema.PROVIDER_NAMES.has(prov):
-				text = "Backend: online — %s (%s)" % [AIResponseSchema.PROVIDER_NAMES[prov], str(status.get("model", ""))]
-			backend_status_label.text = text
-			backend_status_label.add_theme_color_override("font_color", Constants.COLOR_TURQUOISE_BRIGHT)
-		"offline":
-			var why := str(status.get("error", ""))
-			if why == "provider_key_missing":
-				backend_status_label.text = "Backend: running, but the %s API key is not set — using fallback" % str(AIResponseSchema.PROVIDER_NAMES.get(str(status.get("provider", "")), "provider"))
-			else:
-				backend_status_label.text = "Backend: offline (%s) — using fallback" % why.replace("_", " ")
-			backend_status_label.add_theme_color_override("font_color", Constants.COLOR_CRIMSON)
+	var s := AIService.get_local_ai_status()
+	var st := str(s.get("state", ""))
+	var text := ""
+	var color := Color(0.75, 0.82, 0.95, 1)
+	var progress := ModelSetupBanner.describe(s)
+	var fraction := float(progress["fraction"])
+	var show_progress := st in ["downloading", "verifying"] or (st in ["paused", "failed"] and fraction > 0.0)
+	match st:
+		"ready":
+			text = "Local AI ready — no internet or API key needed."
+			color = Constants.COLOR_TURQUOISE_BRIGHT
+		"installed":
+			text = "Local AI installed — initializes on first question."
+			if s.has("load_error"):
+				text = "Local AI failed to initialize — Offline guide available."
+				color = Constants.COLOR_CRIMSON
+		"initializing":
+			text = "Initializing local AI..."
+			color = Constants.COLOR_GOLD_BRIGHT
+		"unchecked", "checking":
+			text = "Checking local model..."
+		"verifying":
+			text = "Verifying model..."
+			color = Constants.COLOR_GOLD_BRIGHT
+		"downloading":
+			text = str(progress["line"]).replace("Downloading the local AI model...", "Downloading local model...")
+			color = Constants.COLOR_GOLD_BRIGHT
+		"paused":
+			text = "Download paused or cancelled — offline guide available."
+			color = Constants.COLOR_GOLD_BRIGHT
+		"failed":
+			text = str(progress["line"]).replace("Download failed — ", "Download failed — ")
+			color = Constants.COLOR_CRIMSON
+		"missing":
+			text = "Local model not installed — offline guide available."
+			color = Constants.COLOR_GOLD_BRIGHT
+		"plugin_missing":
+			text = "Local AI engine (NobodyWho) missing — offline guide available. Run Run_Game.bat."
+			color = Constants.COLOR_CRIMSON
+		"disabled":
+			text = "Local AI disabled — offline guide available."
 		_:
-			backend_status_label.text = "Backend: not checked yet"
-			backend_status_label.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95, 1))
+			text = "Offline guide available."
+	local_ai_label.text = text
+	local_ai_label.add_theme_color_override("font_color", color)
+	model_progress.visible = show_progress and fraction >= 0.0
+	model_progress.value = maxf(fraction, 0.0)
+	model_progress_label.visible = show_progress and not str(progress["detail"]).is_empty()
+	model_progress_label.text = str(progress["detail"]).replace("\nYou can keep playing. The Offline FAQ answers meanwhile.", "")
+	btn_model_action.visible = st in ["downloading", "paused", "failed", "missing"]
+	match st:
+		"downloading":
+			btn_model_action.text = "CANCEL DOWNLOAD"
+		"paused":
+			btn_model_action.text = "RESUME DOWNLOAD" if int(s.get("partial_bytes", 0)) > 0 else "DOWNLOAD (%s)" % ModelSetupBanner.format_bytes(float(s.get("total", 0)))
+		"failed":
+			btn_model_action.text = "RETRY DOWNLOAD"
+		"missing":
+			btn_model_action.text = "DOWNLOAD (%s)" % ModelSetupBanner.format_bytes(float(s.get("total", 0)))
+	_refresh_model_info()
+
+
+func _poll_voice() -> void:
+	_voice_poll_left = VOICE_POLL_SEC
+	if _voice_poll_running:
+		return
+	_voice_poll_running = true
+	await AIService.check_voice_service()
+	_voice_poll_running = false
+	# Poll faster while the speech model is being prepared, slower once settled.
+	var st := str(AIService.get_voice_status().get("state", ""))
+	_voice_poll_left = VOICE_POLL_SEC if st in ["downloading", "loading", "missing", "offline"] else 15.0
+
+
+func _update_voice_label(status: Dictionary) -> void:
+	if voice_status_label == null or not is_inside_tree():
+		return
+	var st := str(status.get("state", "unknown"))
+	var text := ""
+	var color := Color(0.75, 0.82, 0.95, 1)
+	match st:
+		"ready", "installed":
+			text = "Voice input: ready (Whisper %s, on this PC)" % str(status.get("model", ""))
+			color = Constants.COLOR_TURQUOISE_BRIGHT
+		"loading":
+			text = "Voice input: loading speech model..."
+		"downloading":
+			var done := float(status.get("downloaded_bytes", 0))
+			var total := float(status.get("total_bytes", 0))
+			text = "Voice input: downloading speech model... %s" % (("%d%%" % int(100.0 * done / total)) if total > 0 else ModelSetupBanner.format_bytes(done))
+			color = Constants.COLOR_GOLD_BRIGHT
+		"missing":
+			text = "Voice input: speech model not installed yet."
+			color = Constants.COLOR_GOLD_BRIGHT
+		"error":
+			text = "Voice input: speech model unavailable (%s)." % str(status.get("error", "error")).replace("_", " ")
+			color = Constants.COLOR_CRIMSON
+		"unavailable":
+			text = "Voice input: speech package not installed (Run_Game.bat sets it up)."
+		"offline":
+			text = "Voice input: local voice service not running (start with Run_Game.bat). Typing works."
+		_:
+			text = "Voice input: checking..."
+	voice_status_label.text = text
+	voice_status_label.add_theme_color_override("font_color", color)
 
 
 func _on_model_loading() -> void:
-	_set_status("Loading the local AI model...", Constants.COLOR_GOLD_BRIGHT)
+	_set_status("Initializing local AI...", Constants.COLOR_GOLD_BRIGHT)
 	_refresh_controls()
+	_update_local_ai_ui()
 
 
 func _on_model_loaded(_mpath: String) -> void:
 	_set_status("Genie AI Ready", Constants.COLOR_TURQUOISE_BRIGHT)
 	_refresh_controls()
+	_update_local_ai_ui()
 
 
 func _on_model_failed(reason: String) -> void:
-	_set_status("Local model error: " + reason, Constants.COLOR_CRIMSON)
-	btn_retry.visible = true
+	# A model that is simply not installed yet is not an error: the setup panel explains it.
+	if AIService.is_model_available():
+		_set_status("Local model error: " + reason, Constants.COLOR_CRIMSON)
+		btn_retry.visible = true
 	_refresh_controls()
+	_update_local_ai_ui()
 
 
 # ---------------------------------------------------------------------------
@@ -588,16 +699,21 @@ func _refresh_controls() -> void:
 	btn_send.disabled = busy
 	btn_stop.visible = busy
 	btn_clear.disabled = false
-	provider_select.disabled = busy
+	_refresh_model_info()
+
+
+func _refresh_model_info() -> void:
+	if model_info_label == null:
+		return
 	var resolved := AIService.resolve_model_path()
 	if AIService.is_model_loaded():
-		model_info_label.text = "Local model: " + AIService.get_loaded_model_path().get_file()
+		model_info_label.text = "Model: " + AIService.get_loaded_model_path().get_file()
 	elif AIService.is_loading():
-		model_info_label.text = "Local model: loading..."
+		model_info_label.text = "Model: initializing..."
 	elif not resolved.is_empty():
-		model_info_label.text = "Local model found: " + resolved.get_file()
+		model_info_label.text = "Model: " + resolved.get_file()
 	else:
-		model_info_label.text = "No GGUF model in models/ — Offline FAQ still works (see docs/AI_SETUP.md)."
+		model_info_label.text = "Model: %s · %s" % [str(LocalModelManager.spec["filename"]).get_basename(), ModelSetupBanner.format_bytes(float(LocalModelManager.spec["size"]))]
 
 
 func _fill_bubble(bubble: Dictionary, response: Dictionary) -> void:
@@ -618,9 +734,9 @@ func _fill_bubble(bubble: Dictionary, response: Dictionary) -> void:
 
 func _source_color(source: String) -> Color:
 	match source:
-		"local", "online":
+		"local":
 			return Constants.COLOR_TURQUOISE_BRIGHT
-		"online_mock", "cache":
+		"cache":
 			return Color(0.75, 0.82, 0.95, 1)
 		_:
 			return Constants.COLOR_GOLD_BRIGHT

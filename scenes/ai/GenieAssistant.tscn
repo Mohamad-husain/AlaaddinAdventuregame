@@ -71,29 +71,35 @@ theme_override_constants/separation = 16
 custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
 
-[node name="VBox" type="VBoxContainer" parent="Margin/RootVBox/BodyRow/LeftGeniePanel"]
+[node name="LeftScroll" type="ScrollContainer" parent="Margin/RootVBox/BodyRow/LeftGeniePanel"]
 layout_mode = 2
-theme_override_constants/separation = 10
+horizontal_scroll_mode = 0
+
+[node name="VBox" type="VBoxContainer" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 7
 alignment = 1
 
-[node name="GenieName" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="GenieName" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.447059, 0.968627, 0.917647, 1)
 theme_override_font_sizes/font_size = 22
 text = "MAGICAL GENIE"
 horizontal_alignment = 1
 
-[node name="SpriteHost" type="Control" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
-custom_minimum_size = Vector2(180, 170)
+[node name="SpriteHost" type="Control" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
+custom_minimum_size = Vector2(180, 150)
 layout_mode = 2
 size_flags_horizontal = 4
 
-[node name="GenieSprite" type="AnimatedSprite2D" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox/SpriteHost"]
+[node name="GenieSprite" type="AnimatedSprite2D" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox/SpriteHost"]
 unique_name_in_owner = true
-position = Vector2(90, 92)
+position = Vector2(90, 80)
 scale = Vector2(2.6, 2.6)
 
-[node name="StatusLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="StatusLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
@@ -101,7 +107,7 @@ text = "Initializing..."
 horizontal_alignment = 1
 autowrap_mode = 2
 
-[node name="ModelInfoLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="ModelInfoLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
@@ -110,46 +116,76 @@ text = "Model: Checking..."
 horizontal_alignment = 1
 autowrap_mode = 2
 
-[node name="ProviderTitle" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="LocalAiTitle" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.941176, 0.6, 1)
 theme_override_font_sizes/font_size = 13
-text = "AI PROVIDER"
+text = "LOCAL AI — RUNS ON THIS PC"
 horizontal_alignment = 1
 
-[node name="ProviderSelect" type="OptionButton" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
-layout_mode = 2
-tooltip_text = "Local: offline model on this PC. Online: optional backend server. Auto: Online, then Local, then Offline FAQ."
-
-[node name="BackendStatusLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="LocalAiStatusLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
 theme_override_font_sizes/font_size = 12
-text = "Backend: not checked yet"
+text = "Checking local model..."
 horizontal_alignment = 1
 autowrap_mode = 2
 
-[node name="BtnRetry" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="ModelProgress" type="ProgressBar" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+max_value = 1.0
+step = 0.001
+show_percentage = false
+
+[node name="ModelProgressLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnModelAction" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "Download, pause or retry the local AI model (about 1.1 GB, once). The Offline FAQ works meanwhile."
+text = "CANCEL DOWNLOAD"
+
+[node name="VoiceStatusLabel" type="Label" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.82, 0.95, 1)
+theme_override_font_sizes/font_size = 11
+text = "Voice: checking..."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnRetry" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "RETRY"
 
-[node name="BtnFaqFallback" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="BtnFaqFallback" type="Button" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-text = "OFFLINE FAQ FALLBACK"
+tooltip_text = "Answer from the verified offline game guide (not AI). Always available."
+text = "OFFLINE FAQ (NON-AI)"
 
-[node name="TtsToggle" type="CheckButton" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/VBox"]
+[node name="TtsToggle" type="CheckButton" parent="Margin/RootVBox/BodyRow/LeftGeniePanel/LeftScroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-tooltip_text = "Optional: read Genie replies aloud with your system's voices (if installed)."
+tooltip_text = "Read Genie replies aloud with the voices installed in Windows (works offline)."
 text = "Read replies aloud"
 
 [node name="RightChatCol" type="VBoxContainer" parent="Margin/RootVBox/BodyRow"]

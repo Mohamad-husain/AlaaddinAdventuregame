@@ -1,8 +1,7 @@
 class_name AIRateLimiter
 extends RefCounted
 ## Client-side request limiter: a minimum cooldown between requests plus a sliding-window cap.
-## The backend enforces its own independent limit; this one keeps the game from spamming it
-## (and keeps local GPU inference from being queued back-to-back).
+## Keeps local LLM inference from being queued back-to-back.
 
 var min_interval_ms: int
 var max_requests: int

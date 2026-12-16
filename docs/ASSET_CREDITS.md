@@ -13,13 +13,13 @@ The source packages did not include creator or license records for the final ill
 ## Third-party software, fonts, and models
 
 - **Godot Engine 4.7.2 Standard** — MIT License (https://godotengine.org)
-- **NobodyWho GDExtension v13.0.0** — MIT License (https://github.com/nobodywho-ooo/nobodywho)
+- **NobodyWho GDExtension v13.0.0** — EUPL-1.2 (see `addons/nobodywho/LICENSE`) (https://github.com/nobodywho-ooo/nobodywho)
 - **Qwen2.5-1.5B-Instruct GGUF (Q4_K_M)** — Apache-2.0 License (https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
 - **Cairo Font** (`assets/fonts/Cairo-Regular.ttf`) — SIL Open Font License via Google Fonts (https://github.com/google/fonts/tree/main/ofl/cairo)
 
-## Optional Genie backend dependencies (`backend/`, installed locally, not shipped in Git)
+## Optional local voice service dependencies (`backend/`, installed locally, not shipped in Git)
 
-- **FastAPI**, **Pydantic**, **Uvicorn**, **python-dotenv** — MIT / MIT / BSD-3-Clause / BSD-3-Clause
+- **FastAPI**, **Pydantic**, **Uvicorn**, **NumPy** — MIT / MIT / BSD-3-Clause / BSD-3-Clause
 - Tests: **pytest** (MIT), **httpx** (BSD-3-Clause)
-- **google-genai** (Google Gemini SDK) — Apache-2.0; **anthropic** SDK — MIT
+- **faster-whisper** / **CTranslate2** — MIT; Whisper `small` weights (Systran/faster-whisper-small) — MIT
 - **faster-whisper** — MIT, with the Whisper `small` model (OpenAI Whisper weights, MIT) downloaded on first use
