@@ -26,7 +26,7 @@ func _ready() -> void:
 	btn_confirm.pressed.connect(_on_confirm_pressed)
 	btn_back.pressed.connect(func():
 		AudioManager.play_click()
-		SceneManager.go_to(Constants.ScreenId.CHAR_SELECT)
+		_go_back()
 	)
 	_refresh_selection()
 	call_deferred("_focus_selected")
@@ -41,7 +41,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_game"):
 		get_viewport().set_input_as_handled()
 		AudioManager.play_click()
-		SceneManager.go_to(Constants.ScreenId.CHAR_SELECT)
+		_go_back()
 	elif event.is_action_pressed("p1_move_left") or event.is_action_pressed("p2_move_left") or event.is_action_pressed("ui_left"):
 		get_viewport().set_input_as_handled()
 		_move_selection(-1)
@@ -57,6 +57,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_confirm"):
 		get_viewport().set_input_as_handled()
 		_on_confirm_pressed()
+
+
+func _go_back() -> void:
+	if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+		NetworkManager.return_to_lobby()
+	else:
+		SceneManager.go_to(Constants.ScreenId.CHAR_SELECT)
 
 
 func _move_selection(delta_index: int) -> void:
@@ -190,5 +197,9 @@ func _on_confirm_pressed() -> void:
 	var chosen := _mgr.get_selected_arena()
 	if chosen != null:
 		GameManager.set_selected_arena(chosen.id)
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+			if not NetworkManager.has_guest():
+				return
+			NetworkManager.begin_match(GameManager.p1_character_id, GameManager.p2_character_id, chosen.id)
 		SceneManager.go_to(Constants.ScreenId.VS_LOADING)
 

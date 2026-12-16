@@ -36,13 +36,15 @@ var _displayed_opponent_id := ""
 func _ready() -> void:
 	AudioManager.play_bgm("bgm_menu")
 	header_label.text = "CHOOSE YOUR RIVAL"
-	mode_label.text = ("VS AI — %s" % BotDifficulty.display_name(GameManager.ai_difficulty).to_upper()) if GameManager.is_vs_ai() else "LOCAL DUEL"
+	mode_label.text = ("VS AI — %s" % BotDifficulty.display_name(GameManager.ai_difficulty).to_upper()) if GameManager.is_vs_ai() else ("WI-FI DUEL" if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK else "LOCAL DUEL")
 	_apply_panel_style(p1_panel)
 	_apply_panel_style(p2_panel)
 	_wire_button_interactions(btn_back)
 	_wire_button_interactions(btn_continue)
 	btn_back.pressed.connect(func():
 		AudioManager.play_click()
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+			NetworkManager.close()
 		SceneManager.go_to(Constants.ScreenId.MAIN_MENU)
 	)
 	btn_continue.pressed.connect(_on_continue_pressed)

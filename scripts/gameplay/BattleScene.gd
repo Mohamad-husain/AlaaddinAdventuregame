@@ -19,6 +19,10 @@ var p2_fighter: Fighter
 var auto_navigate_on_match_end: bool = true
 var _camera_shake_amp: float = 0.0
 var _camera_base_pos := Vector2(640.0, 360.0)
+var _network_tick := 0
+var _client_input: LocalPlayerController
+var _remote_controller: NetworkInputController
+var _remote_projectiles: Dictionary = {}
 
 
 func _ready() -> void:
@@ -47,7 +51,12 @@ func _setup_battle() -> void:
 	ctrl1.configure(1)
 	# Player VS AI: P2 is a bot, so no P2 keyboard/gamepad controller exists to interfere with it.
 	var ctrl2: FighterInputController
-	if GameManager.is_vs_ai():
+	if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK and NetworkManager.hosting:
+		_remote_controller = NetworkInputController.new()
+		_remote_controller.player_id = 2
+		ctrl2 = _remote_controller
+		NetworkManager.input_received.connect(_remote_controller.receive)
+	elif GameManager.is_vs_ai():
 		var bot := BotController.new()
 		bot.name = "BotController"
 		bot.configure_bot(2, GameManager.ai_difficulty)
@@ -83,7 +92,111 @@ func _setup_battle() -> void:
 	var s1 := arena_node.spawn_p1.global_position if arena_node.spawn_p1 else Vector2(336, 576)
 	var s2 := arena_node.spawn_p2.global_position if arena_node.spawn_p2 else Vector2(944, 576)
 	match_manager.setup_match(p1_fighter, p2_fighter, s1, s2)
-	match_manager.start_match()
+	if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+		NetworkManager.disconnected.connect(_on_network_disconnected)
+		if NetworkManager.hosting:
+			match_manager.start_match()
+		else:
+			_client_input = LocalPlayerController.new()
+			_client_input.configure(1)
+			add_child(_client_input)
+			p1_fighter.set_physics_process(false)
+			p2_fighter.set_physics_process(false)
+			match_manager.set_process(false)
+			arena_node.process_mode = Node.PROCESS_MODE_DISABLED
+			NetworkManager.state_received.connect(_apply_network_state)
+			NetworkManager.announcement_received.connect(hud.show_announcement)
+			hud.pause_button.visible = false
+			hud.settings_button.visible = false
+	else:
+		match_manager.start_match()
+
+
+func _physics_process(_delta: float) -> void:
+	if GameManager.player_mode != GameManager.PLAYER_MODE_NETWORK or not NetworkManager.active:
+		return
+	if NetworkManager.hosting:
+		_network_tick += 1
+		if _network_tick % 2 == 0 and NetworkManager.has_guest():
+			NetworkManager.send_state.rpc_id(NetworkManager.guest_id, _capture_network_state())
+	elif _client_input != null:
+		NetworkManager.send_input.rpc_id(1, _client_input.get_input_snapshot())
+
+
+func _capture_network_state() -> Dictionary:
+	var projectiles: Array[Dictionary] = []
+	for node in fx_holder.get_children():
+		if node.is_in_group("magic_projectile"):
+			projectiles.append({"id": node.get_instance_id(), "pos": node.global_position,
+				"owner": node.owner_player_id, "dir": node.direction,
+				"frame": node.sprite.frame})
+	return {"p1": _fighter_state(p1_fighter), "p2": _fighter_state(p2_fighter),
+		"round": match_manager.round_number, "timer": match_manager.round_timer,
+		"wins1": match_manager.p1_wins, "wins2": match_manager.p2_wins,
+		"projectiles": projectiles}
+
+
+func _fighter_state(f: Fighter) -> Dictionary:
+	return {"pos": f.global_position, "hp": f.health, "energy": f.energy,
+		"facing": f.facing_right, "state": int(f.current_state),
+		"anim": f.animated_sprite.animation, "frame": f.animated_sprite.frame,
+		"combo": f.combo_count, "cooldown": f._special_cooldown_timer}
+
+
+func _apply_network_state(snapshot: Dictionary) -> void:
+	if not is_inside_tree() or NetworkManager.hosting:
+		return
+	_apply_fighter_state(p1_fighter, snapshot.get("p1", {}))
+	_apply_fighter_state(p2_fighter, snapshot.get("p2", {}))
+	hud.update_round_number(int(snapshot.get("round", 1)))
+	hud.update_timer(float(snapshot.get("timer", 60.0)))
+	hud.update_wins(int(snapshot.get("wins1", 0)), int(snapshot.get("wins2", 0)))
+	_sync_projectiles(snapshot.get("projectiles", []))
+
+
+func _apply_fighter_state(f: Fighter, data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	f.global_position = data.get("pos", f.global_position)
+	f.health = float(data.get("hp", f.health))
+	f.energy = float(data.get("energy", f.energy))
+	f.set_facing_right(bool(data.get("facing", true)))
+	f.current_state = int(data.get("state", 0))
+	var anim := str(data.get("anim", "idle"))
+	if f.animated_sprite.animation != anim:
+		f.animated_sprite.play(anim)
+	f.animated_sprite.frame = int(data.get("frame", 0))
+	hud.update_health(f.player_id, f.health, f.max_health)
+	hud.update_energy(f.player_id, f.energy, f.max_energy)
+	hud.update_combo(f.player_id, int(data.get("combo", 0)))
+	hud.update_special_cooldown(f.player_id, float(data.get("cooldown", 0.0)), f.character_data.special_cooldown)
+
+
+func _sync_projectiles(items: Array) -> void:
+	var seen := {}
+	for item in items:
+		var id := int(item.get("id", 0))
+		seen[id] = true
+		if not _remote_projectiles.has(id):
+			var proj := PROJECTILE_SCENE.instantiate()
+			fx_holder.add_child(proj)
+			var owner_id := int(item.get("owner", 1))
+			var char_id := GameManager.p1_character_id if owner_id == 1 else GameManager.p2_character_id
+			var data := GameManager.get_character(char_id)
+			proj.setup(owner_id, id, float(item.get("dir", 1.0)), int(item.get("frame", 0)), 0.0, 0.0, data.accent_color, "")
+			proj.set_physics_process(false)
+			proj.monitoring = false
+			_remote_projectiles[id] = proj
+		_remote_projectiles[id].global_position = item.get("pos", Vector2.ZERO)
+	for id in _remote_projectiles.keys():
+		if not seen.has(id):
+			_remote_projectiles[id].queue_free()
+			_remote_projectiles.erase(id)
+
+
+func _on_network_disconnected() -> void:
+	if is_inside_tree():
+		SceneManager.go_to(Constants.ScreenId.MAIN_MENU)
 
 
 func _wire_fighter_signals(f: Fighter) -> void:
@@ -99,6 +212,8 @@ func _wire_fighter_signals(f: Fighter) -> void:
 func _wire_match_manager() -> void:
 	match_manager.round_started.connect(hud.update_round_number)
 	match_manager.countdown_tick.connect(hud.show_announcement)
+	if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK and NetworkManager.hosting:
+		match_manager.countdown_tick.connect(func(message: String): NetworkManager.send_announcement.rpc_id(NetworkManager.guest_id, message))
 	match_manager.timer_updated.connect(hud.update_timer)
 	match_manager.wins_updated.connect(hud.update_wins)
 	match_manager.round_ended.connect(_on_round_ended)
@@ -118,6 +233,8 @@ func _wire_pause_menu() -> void:
 	)
 	pause_overlay.main_menu_requested.connect(func():
 		get_tree().paused = false
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+			NetworkManager.close()
 		SceneManager.go_to(Constants.ScreenId.MAIN_MENU)
 	)
 
@@ -199,6 +316,8 @@ func _on_round_ended(_round_num: int, winner_id: int, reason: String) -> void:
 
 
 func _on_match_completed(summary: Dictionary) -> void:
+	if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK and NetworkManager.hosting:
+		NetworkManager.send_match_result.rpc_id(NetworkManager.guest_id, summary)
 	var winner_id := str(summary.get("winner_character_id", ""))
 	var winner_data := GameManager.get_character(winner_id)
 	hud.show_match_winner(winner_data.display_name if winner_data != null else "WINNER")

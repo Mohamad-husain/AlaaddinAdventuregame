@@ -11,6 +11,7 @@ var _transitioning: bool = false
 const SCREEN_SCENES: Dictionary = {
 	Constants.ScreenId.SPLASH: "res://scenes/menus/SplashScreen.tscn",
 	Constants.ScreenId.MAIN_MENU: "res://scenes/menus/MainMenu.tscn",
+	Constants.ScreenId.NETWORK_LOBBY: "res://scenes/menus/NetworkLobby.tscn",
 	Constants.ScreenId.CHAR_SELECT: "res://scenes/menus/CharacterSelect.tscn",
 	Constants.ScreenId.ARENA_SELECT: "res://scenes/menus/ArenaSelect.tscn",
 	Constants.ScreenId.VS_LOADING: "res://scenes/menus/VSLoadingScreen.tscn",

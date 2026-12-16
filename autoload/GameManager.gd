@@ -8,6 +8,7 @@ var p2_character_id: String = "jafar"
 var selected_arena_id: String = "marketplace"
 const PLAYER_MODE_SINGLE: int = 1
 const PLAYER_MODE_LOCAL: int = 2
+const PLAYER_MODE_NETWORK: int = 3
 ## Player VS AI: P2 is driven by BotController (offline FSM + utility AI, see BotDifficulty).
 const COMBAT_AI_IMPLEMENTED: bool = true
 
