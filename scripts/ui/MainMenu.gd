@@ -13,6 +13,7 @@ extends Control
 @onready var settings_dialog: PanelContainer = %SettingsDialog
 @onready var btn_one_player: Button = %BtnOnePlayer
 @onready var btn_two_players: Button = %BtnTwoPlayers
+@onready var btn_online: Button = %BtnOnline
 @onready var btn_mode_back: Button = %BtnModeBack
 @onready var difficulty_dialog: PanelContainer = %DifficultyDialog
 @onready var btn_easy: Button = %BtnEasy
@@ -38,6 +39,7 @@ func _ready() -> void:
 	btn_one_player.tooltip_text = "Player 1 fights a computer-controlled opponent (offline combat AI)."
 	_wire_button(btn_one_player, _open_difficulty_dialog)
 	_wire_button(btn_two_players, func(): _start_mode(GameManager.PLAYER_MODE_LOCAL))
+	_wire_button(btn_online, func(): SceneManager.go_to(Constants.ScreenId.NETWORK_LOBBY))
 	_wire_button(btn_mode_back, _close_dialog)
 	for entry in [[btn_easy, BotDifficulty.EASY, "%EasySubtitle"], [btn_medium, BotDifficulty.MEDIUM, "%MediumSubtitle"], [btn_hard, BotDifficulty.HARD, "%HardSubtitle"]]:
 		var difficulty_id: String = entry[1]

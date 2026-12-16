@@ -30,16 +30,27 @@ func _ready() -> void:
 	btn_rematch.pressed.connect(func():
 		AudioManager.play_click()
 		# GameManager selections and player_mode remain intact through VS_LOADING.
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK and NetworkManager.hosting:
+			NetworkManager.begin_match(GameManager.p1_character_id, GameManager.p2_character_id, GameManager.selected_arena_id)
 		SceneManager.go_to(Constants.ScreenId.VS_LOADING)
 	)
 	btn_chars.pressed.connect(func():
 		AudioManager.play_click()
-		SceneManager.go_to(Constants.ScreenId.CHAR_SELECT)
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+			NetworkManager.return_to_lobby()
+		else:
+			SceneManager.go_to(Constants.ScreenId.CHAR_SELECT)
 	)
 	btn_menu.pressed.connect(func():
 		AudioManager.play_click()
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+			NetworkManager.close()
 		SceneManager.go_to(Constants.ScreenId.MAIN_MENU)
 	)
+	if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK and not NetworkManager.hosting:
+		btn_rematch.visible = false
+		btn_chars.visible = false
+		btn_menu.text = "LEAVE ROOM"
 	for button in [btn_rematch, btn_chars, btn_menu]:
 		_wire_button_feedback(button)
 	call_deferred("_focus_default")
@@ -54,6 +65,8 @@ func _focus_default() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_game"):
 		get_viewport().set_input_as_handled()
+		if GameManager.player_mode == GameManager.PLAYER_MODE_NETWORK:
+			NetworkManager.close()
 		SceneManager.go_to(Constants.ScreenId.MAIN_MENU)
 
 

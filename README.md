@@ -15,6 +15,7 @@ University project, Group 5 (roles in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW
 - Four fighters, four arenas with platforms and hazards, best-of-3 matches with sudden-death rounds.
 - **Player VS AI** with three difficulty levels, fully offline.
 - **Local Multiplayer**: two players on one keyboard, or two gamepads.
+- **Play Online**: two separate game windows on the same PC; one hosts and the other joins with a six-digit room code. Each player chooses a fighter and presses Ready.
 - Movement, jump, crouch, dash, light/heavy attacks, block, energy-based special abilities, combos,
   projectiles.
 - Pause, rematch, change rival, settings (audio, display, screen shake, key rebinding), saved progress.
@@ -30,10 +31,18 @@ Main menu → **Play**:
 |---|---|---|
 | **PLAYER VS AI** | You (keyboard/gamepad 0) | Computer opponent, Easy / Medium / Hard |
 | **LOCAL MULTIPLAYER** | Keyboard left side / gamepad 0 | Keyboard right side / gamepad 1 |
+| **PLAY ONLINE** | Host window: Player 1 controls | Guest window: Player 1 controls |
 
 Flow: Main Menu → mode (→ difficulty) → choose rival → choose arena → VS screen → battle → result
 (Rematch, Change Rival, Main Menu). Rematch keeps the mode and difficulty. There is **no online
-multiplayer**.
+matchmaking or internet relay; Play Online connects two game windows on the same computer.
+
+### Playing in two windows on one PC
+
+1. Open the game twice from the same project folder.
+2. In the first window, choose **Play** → **Play Online** → **Create Room**. Copy the six-digit code shown there.
+3. In the second window, choose **Play** → **Play Online**, enter the code, then press **Join Room**.
+4. Each player picks a fighter in their window and presses **Ready**. Once both are ready, the host chooses the arena. The match opens in both windows. Each player uses the Player 1 controls when their window is focused; the guest controls the fighter on the right.
 
 ## Player VS AI
 

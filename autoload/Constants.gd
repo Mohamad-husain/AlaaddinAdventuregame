@@ -75,6 +75,7 @@ enum FighterState {
 enum ScreenId {
 	SPLASH,
 	MAIN_MENU,
+	NETWORK_LOBBY,
 	CHAR_SELECT,
 	ARENA_SELECT,
 	VS_LOADING,
