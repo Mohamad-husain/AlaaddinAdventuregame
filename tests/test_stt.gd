@@ -1,9 +1,9 @@
 extends SceneTree
 ## Speech-to-text tests (voice bonus). No microphone is needed: recording itself requires a
 ## person and is verified manually; everything around it is tested here.
-## Optional live section: with the backend running on 127.0.0.1:8000 (faster-whisper
-## installed) and GENIE_STT_TEST_WAV_DIR pointing to en_q.wav / ar_q.wav (16 kHz mono
-## spoken questions), real clips go through AIService -> backend -> Whisper.
+## Optional live section: with the local voice service running on 127.0.0.1:8000
+## (faster-whisper installed) and GENIE_STT_TEST_WAV_DIR pointing to en_q.wav / ar_q.wav
+## (16 kHz mono spoken questions), real clips go through AIService -> voice service -> Whisper.
 ##
 ## Run: Godot_console --headless --path . --script res://tests/test_stt.gd
 
@@ -61,14 +61,30 @@ func _init() -> void:
 	_check(r["error"] == "invalid_audio", "oversized audio rejected before any request")
 
 	var tone := _tone_wav(1.0)
-	var saved_url: String = ai.backend_url
-	ai.backend_url = "http://127.0.0.1:%d" % _closed_port()
+	var saved_url: String = ai.voice_service_url
+	ai.voice_service_url = "http://127.0.0.1:%d" % _closed_port()
 	r = await ai.transcribe_speech(tone, "auto")
-	_check(r["error"] in ["stt_backend_unavailable", "stt_timeout"], "no backend -> clear error (%s)" % r["error"])
+	_check(r["error"] in ["stt_backend_unavailable", "stt_timeout"], "no voice service -> clear error (%s)" % r["error"])
+	ai.voice_service_url = "http://192.168.1.20:8000" # never allowed: audio must stay on this PC
+	r = await ai.transcribe_speech(tone, "auto")
+	_check(r["error"] == "stt_backend_unavailable", "non-loopback voice URL refused before any audio is sent")
+	print("[service] model-not-ready answers from the voice service")
+	var stub := TCPServer.new()
+	stub.listen(0, "127.0.0.1")
+	ai.voice_service_url = "http://127.0.0.1:%d" % stub.get_local_port()
+	for case in [[503, "stt_model_downloading"], [503, "stt_model_missing"], [501, "stt_unavailable"]]:
+		var pending := {"r": {}}
+		var call := func(): pending["r"] = await ai.transcribe_speech(tone, "auto")
+		call.call()
+		await _answer_once(stub, case[0], JSON.stringify({"error": case[1]}))
+		while pending["r"].is_empty():
+			await process_frame
+		_check(pending["r"]["error"] == case[1], "HTTP %d %s -> %s" % [case[0], case[1], pending["r"]["error"]])
+	stub.stop()
 
 	var silent := TCPServer.new()
 	silent.listen(0, "127.0.0.1")
-	ai.backend_url = "http://127.0.0.1:%d" % silent.get_local_port()
+	ai.voice_service_url = "http://127.0.0.1:%d" % silent.get_local_port()
 	var saved_timeout: float = ai.stt_timeout_sec
 	ai.stt_timeout_sec = 0.6
 	var t0 := Time.get_ticks_msec()
@@ -85,7 +101,7 @@ func _init() -> void:
 	_check(state["r"]["error"] == "cancelled", "cancel_transcription() resolves as cancelled")
 	silent.stop()
 	ai.stt_timeout_sec = saved_timeout
-	ai.backend_url = saved_url
+	ai.voice_service_url = saved_url
 
 	print("[prompt] spoken Arabic spelling still finds the character")
 	var a: Dictionary = GeniePrompt.analyze("ما هي القدرة الخاصة لعلا الديني", {})
@@ -94,7 +110,6 @@ func _init() -> void:
 	_check(a["entities"]["characters"].has("aladdin"), "correct spelling still works")
 
 	print("[ui] Genie screen voice controls")
-	ai.provider_mode = "local"
 	ai.local_model_enabled = false
 	var ui: Control = load("res://scenes/ai/GenieAssistant.tscn").instantiate()
 	root.add_child(ui)
@@ -118,7 +133,7 @@ func _init() -> void:
 	ui.queue_free()
 	await process_frame
 
-	print("[live] backend /stt with real speech clips (optional)")
+	print("[live] voice service /stt with real speech clips (optional)")
 	await _live_section()
 
 	print("STT passed=%d failed=%d skipped=%d" % [_passed, _failed, _skipped])
@@ -128,16 +143,11 @@ func _init() -> void:
 
 func _live_section() -> void:
 	var dir := OS.get_environment("GENIE_STT_TEST_WAV_DIR")
-	var health: Dictionary = await ai.check_backend_health()
-	var http := AIHttpClient.new()
-	root.add_child(http)
-	var h: Dictionary = await http.request_json(HTTPClient.METHOD_GET, ai.backend_url + "/health", null, 3.0)
-	http.queue_free()
-	var parsed: Variant = JSON.parse_string(str(h.get("body", "")))
-	var stt_ok: bool = parsed is Dictionary and parsed.get("stt", {}).get("available", false)
-	if health.get("state") != "online" or not stt_ok or dir.is_empty():
+	var health: Dictionary = await ai.check_voice_service()
+	print("    voice service: ", health)
+	if not str(health.get("state", "")) in ["ready", "installed"] or dir.is_empty():
 		_skipped += 1
-		print("  SKIP live STT (needs backend with faster-whisper on %s and GENIE_STT_TEST_WAV_DIR)" % ai.backend_url)
+		print("  SKIP live STT (needs the voice service on %s with the Whisper model, and GENIE_STT_TEST_WAV_DIR)" % ai.voice_service_url)
 		return
 	for c in [["en_q.wav", "auto", "en", "Aladdin"], ["ar_q.wav", "auto", "ar", "القدرة الخاصة"], ["ar_q.wav", "ar", "ar", "القدرة الخاصة"]]:
 		var wav := FileAccess.get_file_as_bytes(dir.path_join(c[0]))
@@ -148,6 +158,33 @@ func _live_section() -> void:
 		if c[0] == "ar_q.wav" and r["ok"]:
 			var a: Dictionary = GeniePrompt.analyze(r["text"], {})
 			_check(a["language"] == "ar" and a["entities"]["characters"].has("aladdin"), "Arabic transcript understood as an Aladdin question")
+
+
+## Accepts one connection on `server`, reads the request and answers with `status`/`body`.
+func _answer_once(server: TCPServer, status: int, body: String) -> void:
+	var deadline := Time.get_ticks_msec() + 5000
+	while not server.is_connection_available() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if not server.is_connection_available():
+		return
+	var peer := server.take_connection()
+	var got := PackedByteArray()
+	while Time.get_ticks_msec() < deadline:
+		peer.poll()
+		var n := peer.get_available_bytes()
+		if n > 0:
+			got.append_array(peer.get_partial_data(n)[1])
+			var text := got.get_string_from_utf8()
+			var head_end := text.find("\r\n\r\n")
+			if head_end >= 0:
+				var m := RegEx.create_from_string("(?i)content-length:\\s*(\\d+)").search(text)
+				if m == null or got.size() - (head_end + 4) >= int(m.get_string(1)):
+					break
+		await process_frame
+	var out := "HTTP/1.1 %d X\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % [status, body.to_utf8_buffer().size(), body]
+	peer.put_data(out.to_utf8_buffer())
+	await process_frame
+	peer.disconnect_from_host()
 
 
 func _tone_wav(seconds: float) -> PackedByteArray:

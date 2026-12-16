@@ -10,17 +10,26 @@
 *.pck
 *.console.exe
 
-# Local AI models
+# Local AI models and in-progress downloads (downloaded by the game / launcher, never committed)
 *.gguf
 *.gguf.*
+*.part
+*.lock
 *.bin
 *.safetensors
+models/*
+!models/README.md
+!models/.gitkeep
 
 # NobodyWho native binaries only (keep descriptors, scripts, icons, and UIDs)
 /addons/nobodywho/**/*.dll
 /addons/nobodywho/**/*.so
 /addons/nobodywho/**/*.dylib
 /addons/nobodywho/**/*.pdb
+
+# Launcher-provisioned tools (portable Godot) and runtime state
+/.tools/
+backend/.runtime/
 
 # Temporary files and logs
 *.tmp

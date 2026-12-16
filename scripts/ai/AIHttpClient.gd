@@ -1,7 +1,8 @@
 class_name AIHttpClient
 extends Node
 ## Thin async JSON client over Godot's HTTPRequest with timeout, cancellation and
-## normalized error codes. Contains no credentials: the backend owns all API keys.
+## normalized error codes. Used only for the local voice service on 127.0.0.1; it carries
+## no credentials and the game makes no cloud AI requests.
 ##
 ## request_json() always resolves to:
 ##   {ok: bool, status: int, body: String, error: String, retry_after: float}

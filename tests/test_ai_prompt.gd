@@ -26,20 +26,31 @@ func _init() -> void:
 	)
 	await process_frame
 	ai = root.get_node("AIService")
-	ai.provider_mode = "local" # set directly: never overwrite the player's saved settings
-	ai.local_model_enabled = true
+	ai.local_model_enabled = true # set directly: never overwrite the player's saved settings
+	ai.auto_initialize = true
 	# Exact key names below assume the shipped defaults; the player's saved rebinding is set
 	# aside in memory only and restored before quitting (user://settings.cfg is never written).
 	var live_bindings := Bindings.snapshot()
 	Bindings.apply_project_defaults()
 	print("=== NobodyWho & GGUF Inference Test (correctness) ===")
 	print("Plugin available: ", ai.is_plugin_available())
-	var model_path: String = ai.resolve_model_path()
-	print("Resolved model path: ", model_path, " exists=", FileAccess.file_exists(model_path))
-
+	# Existing model detection + pinned SHA-256 (first run hashes it once, later runs use the
+	# remembered verification), then automatic initialization without calling load_model().
+	var mgr: Node = root.get_node("LocalModelManager")
 	var t0 := Time.get_ticks_msec()
-	var ok: bool = await ai.load_model()
-	print("Model load ok=", ok, " load_ms=", Time.get_ticks_msec() - t0, " err=", ai.get_last_error())
+	await mgr.check_models()
+	var model_path: String = ai.resolve_model_path()
+	print("Model check: state=", mgr.state, " path=", model_path, " origin=", mgr.get_status().get("origin"), " check_ms=", Time.get_ticks_msec() - t0)
+	_check(mgr.state == "ready" and model_path.ends_with(Constants.DEFAULT_MODEL_FILENAME), "existing Qwen GGUF detected and SHA-256 verified (no download)")
+	_check(not mgr.is_busy() and mgr.get_partial_bytes() == 0, "no download started for an installed model")
+	t0 = Time.get_ticks_msec()
+	var deadline := t0 + 120000
+	while not ai.is_model_loaded() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var ok: bool = ai.is_model_loaded()
+	print("Model auto-load ok=", ok, " load_ms=", Time.get_ticks_msec() - t0, " err=", ai.get_last_error())
+	_check(ok, "local AI initialized automatically after the model was found")
+	_check(str(ai.get_local_ai_status().get("state", "")) == "ready", "Local AI status: ready")
 	if not ok:
 		print("TEST_AI_RESULT=FAIL")
 		quit(1)
@@ -70,6 +81,10 @@ func _init() -> void:
 
 	r = await _ask("Is there an online multiplayer mode?", true)
 	_expect(r, "Does not claim online multiplayer exists", func(t): return not t.to_lower().begins_with("yes") and (t.to_lower().contains("no online") or t.to_lower().contains("not") or t.to_lower().contains("local")))
+
+	await ai.clear_conversation()
+	r = await _ask("Does the Genie need the internet or an API key?", true)
+	_expect(r, "Genie says it runs locally without an API key", func(t): return (t.contains("API key") or t.to_lower().contains("internet") or t.to_lower().contains("this computer") or t.to_lower().contains("locally")) and not t.to_lower().contains("gemini") and not t.to_lower().begins_with("yes"))
 
 	r = await _ask("Can I play against the computer, and what difficulties are there?", true)
 	_expect(r, "VS AI answer names the mode/difficulties and no stale 'not implemented'", func(t): return (t.contains("Easy") or t.contains("Hard") or t.contains("VS AI")) and not t.to_lower().contains("not implemented"))

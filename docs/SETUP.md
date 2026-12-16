@@ -15,11 +15,11 @@ This guide describes the shared project configuration, dependency setup, integra
 
 ## Step 3: Repository Preparation
 
-Git excludes generated Godot caches and exports, local GGUF model weights, temporary files/secrets, and only native binary formats inside `addons/nobodywho/`. Required Godot UIDs, project source, scenes/resources, and NobodyWho integration/configuration files remain tracked. The repository provides root-level `setup.bat` and `setup.ps1`; there is no `scripts/setup_nobodywho.ps1`. Each teammate obtains the large GGUF model independently; it is never committed. The current working copy has no `.gguf` file.
+Git excludes generated Godot caches and exports, local GGUF model weights, partial downloads, temporary files/secrets, and only native binary formats inside `addons/nobodywho/`. Required Godot UIDs, project source, scenes/resources, and NobodyWho integration/configuration files remain tracked. The repository provides root-level `Run_Game.bat` (one-click launch), `setup.bat` and `setup.ps1`. The large GGUF model is downloaded by the game on each machine and is never committed.
 - `.gitignore` excludes generated Godot caches/builds/exports, local GGUF weights, temporary files/secrets, and NobodyWho native binaries under `addons/nobodywho/` only.
 - Required Godot `.uid` files and NobodyWho extension configuration remain tracked; the pinned release installer supplies native libraries.
 - Documentation: see the list at the end of `README.md` (setup, AI setup, Role 4 AI design, backend reference, team workflow, credits, historical reports).
-- The optional Genie backend keeps its secrets in `backend/.env`, which is git-ignored (only `backend/.env.example` with placeholders is tracked), as are `backend/.venv/` and Python caches.
+- The optional local voice service needs no configuration file or secrets. `backend/.venv/`, `backend/.runtime/` (launcher state and logs), Python caches, `.tools/` (portable Godot) and any private `.env` files stay git-ignored.
 
 ## Step 4: Team Git Rules
 - See [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) for protected `master`, PR reviews, branch names (`feature/ui-ux`, `feature/gdscript`, `feature/multiplayer`, `feature/ai-integration`), and model exclusion rules.
@@ -27,16 +27,16 @@ Git excludes generated Godot caches and exports, local GGUF model weights, tempo
 
 ## Step 5: NobodyWho Plugin Installation
 - Installed **NobodyWho Godot GDExtension v13.0.0** (`https://github.com/nobodywho-ooo/nobodywho/releases/tag/nobodywho-godot-v13.0.0`) under `addons/nobodywho/`.
-- Teammates can install dependencies by double-clicking the root `setup.bat` on Windows or running `pwsh ./setup.ps1`; the script pins NobodyWho v13.0.0 and the project model. Restart Godot after installation.
+- `Run_Game.bat` / `setup.bat` install the pinned v13.0.0 Windows DLL from the official release and verify its SHA-256 (143,583,232 bytes). Restart Godot after installation.
 - Contains `nobodywho.gdextension` (`compatibility_minimum = 4.6`, `entry_symbol = "gdext_rust_init"`) and native libraries including `libnobodywho-godot-x86_64-pc-windows-msvc-release.dll`.
 - Verified classes in Godot `ClassDB`: `NobodyWho`, `NobodyWhoModel`, `NobodyWhoChat`, `NobodyWhoTokenStream`, `NobodyWhoPrompt`, `NobodyWhoSamplerBuilder`, `NobodyWhoSamplerPresets`.
 
 ## Step 6: GGUF Model Download & Inference Test
-- The configured model is `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, Apache-2.0, expected size `1,117,320,736` bytes). Each machine downloads it into `models/` (never committed); without it the Genie uses its Offline FAQ.
-- Model setup, the optional online backend (Gemini), voice and the AI tests are described in [AI_SETUP.md](AI_SETUP.md). (Phase 2 validation did not download or run a model; later Role 4 runs did, see [ROLE4_AI_INTEGRATION.md](ROLE4_AI_INTEGRATION.md).)
+- The configured model is `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, Apache-2.0, `1,117,320,736` bytes). The game downloads and SHA-256-verifies it on first launch into `models/` (or `user://models/` in exports); it is never committed. Without it the Genie uses its Offline FAQ.
+- Download behaviour, offline distribution, voice and the AI tests are described in [AI_SETUP.md](AI_SETUP.md); test results in [ROLE4_AI_INTEGRATION.md](ROLE4_AI_INTEGRATION.md).
 
-## Step 6b: Optional Genie backend (Python)
-- Python 3.12 FastAPI service in `backend/` for Online AI (mock / Google Gemini) and speech-to-text. Not needed to play. Setup in [AI_SETUP.md](AI_SETUP.md); API in [backend/README.md](../backend/README.md).
+## Step 6b: Optional local voice service (Python)
+- Python 3.9–3.13 FastAPI service in `backend/` for speech-to-text only (faster-whisper, `127.0.0.1` only). Started by `Run_Game.bat`; not needed to play. Details in [AI_SETUP.md](AI_SETUP.md#voice); API in [backend/README.md](../backend/README.md).
 
 ## Step 7: Shared Project Settings
 - Resolution: `1280 × 720`, `canvas_items` stretch mode, `expand` aspect.
@@ -51,6 +51,7 @@ Registered in `project.godot`:
 - `Grid` -> `res://autoload/Grid.gd`
 - `SettingsManager` -> `res://autoload/SettingsManager.gd`
 - `AudioManager` -> `res://autoload/AudioManager.gd`
+- `LocalModelManager` -> `res://autoload/LocalModelManager.gd` (finds, verifies and downloads the Genie model)
 - `AIService` -> `res://autoload/AIService.gd`
 - `GameManager` -> `res://autoload/GameManager.gd`
 - `SceneManager` -> `res://autoload/SceneManager.gd`
@@ -66,5 +67,5 @@ Registered in `project.godot`:
 - Earlier notes describe a two-instance test. It was not rerun during Phase 2; the existing live test verifies local P1/P2 inputs in a single process, not networking or shared-state behavior between instances.
 
 ## Step 11: Windows Export
-- `export_presets.cfg` contains a runnable Windows Desktop x86_64 preset with tools, tests, and model assets excluded. `backend/` (Python, `.env`, `.venv`) contains a `.gdignore`, so Godot never imports or exports it.
+- `export_presets.cfg` contains a runnable Windows Desktop x86_64 preset with tools, tests, model files and partial downloads excluded. `backend/` contains a `.gdignore`, so Godot never imports or exports it. An exported game downloads the model into `user://models/` (never into the `.pck`) or uses `models/` next to the `.exe`.
 - Export templates, a current export, the exported startup, and the bundled NobodyWho DLL were not verified in Phase 2. Treat the older export claims as historical until a clean export is checked on the integration machine.

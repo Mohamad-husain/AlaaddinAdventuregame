@@ -10,7 +10,7 @@ extends RefCounted
 ## Mechanics that only exist as code are mirrored below with a comment naming the source.
 ## Never add facts here that are not backed by the project files.
 
-const KNOWLEDGE_VERSION := "2026.12.03-2" # -2: Player VS AI mode and difficulties
+const KNOWLEDGE_VERSION := "2026.12.16-1" # fully local Genie (no cloud, no API keys)
 
 const CHARACTER_IDS: Array[String] = ["aladdin", "jafar", "genie", "jasmine"]
 const ARENA_IDS: Array[String] = ["marketplace", "palace", "cave", "desert"]
@@ -340,6 +340,13 @@ static func get_combat_ai_text(lang: String = "en") -> String:
 	return "The computer opponent is an offline combat AI built into the game: a state machine that scores its options. It is separate from me, the Genie assistant, does not use a language model, and controls its fighter with the same inputs a player has."
 
 
+## How the Genie itself works: a local language model on this PC, no cloud and no API key.
+static func get_genie_ai_text(lang: String = "en") -> String:
+	if lang == "ar":
+		return "أنا الجني المساعد وأعمل بالكامل على هذا الكمبيوتر بنموذج لغوي محلي، فلا أحتاج إلى إنترنت أو حساب أو مفتاح API بعد تثبيت النموذج، وأسئلتك لا تغادر هذا الجهاز. أنا منفصل عن الخصم الآلي في القتال."
+	return "I, the Genie assistant, run entirely on this computer with a local language model, so I need no internet connection, account or API key once the model is installed, and your questions never leave this PC. I am separate from the combat opponent AI."
+
+
 static func get_settings_text(lang: String = "en") -> String:
 	if lang == "ar":
 		return "من الإعدادات يمكنك تغيير مستوى الصوت العام والموسيقى والمؤثرات، وملء الشاشة، والدقة، واهتزاز الشاشة، وإعادة تعيين مفاتيح التحكم لكلا اللاعبين. شاشة طريقة اللعب موجودة داخل نافذة الإعدادات في القائمة الرئيسية."
@@ -402,8 +409,12 @@ static func get_facts(intent: String, entities: Dictionary, lang: String = "en")
 			facts.append(get_modes_text(lang))
 			facts.append(get_difficulty_text(lang))
 			facts.append(get_combat_ai_text(lang))
+			facts.append(get_genie_ai_text(lang))
 		"settings":
 			facts.append(get_settings_text(lang))
+		"greeting":
+			facts.append(get_genie_ai_text(lang))
+			facts.append(get_overview_text(lang))
 		_:
 			facts.append(get_overview_text(lang))
 			facts.append(get_modes_text(lang))
@@ -447,13 +458,13 @@ static func get_verified_answer(intent: String, entities: Dictionary, lang: Stri
 		"match_rules":
 			return get_rules_text(lang) + " " + get_energy_text(lang)
 		"game_modes":
-			return get_modes_text(lang) + " " + get_difficulty_text(lang) + " " + get_combat_ai_text(lang)
+			return get_modes_text(lang) + " " + get_difficulty_text(lang) + " " + get_combat_ai_text(lang) + " " + get_genie_ai_text(lang)
 		"settings":
 			return get_settings_text(lang)
 		"greeting":
 			if lang == "ar":
-				return "أهلاً بك أيها المسافر! أنا جني المصباح. اسألني عن التحكم أو المقاتلين أو الساحات أو قواعد المباراة."
-			return "Greetings, traveler! I am the Genie of the Lamp. Ask me about controls, fighters, arenas, or match rules."
+				return "أهلاً بك أيها المسافر! أنا جني المصباح، وأعمل محلياً على هذا الكمبيوتر دون إنترنت أو مفتاح API. اسألني عن التحكم أو المقاتلين أو الساحات أو قواعد المباراة."
+			return "Greetings, traveler! I am the Genie of the Lamp, and I run locally on this computer with no internet or API key. Ask me about controls, fighters, arenas, or match rules."
 		"out_of_scope":
 			if lang == "ar":
 				return "سحري مخصص لعالم علاء الدين: معركة أغرابة فقط! اسألني عن التحكم أو المقاتلين أو الساحات أو القواعد."

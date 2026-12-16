@@ -1,158 +1,84 @@
-# Genie AI backend (optional "Online AI" provider)
+# Genie local voice service
 
-Small FastAPI service used by the game's Genie assistant when the provider is set to
-**Online** or **Auto**. The game works without it (Local AI → Offline FAQ).
+Small FastAPI service that turns the Genie's push-to-talk recordings into text with
+**faster-whisper**, on this computer. It is the only Python part of the project and it is
+optional: without it the game, the typed Genie chat and read-aloud all work; only the MIC button
+is off.
 
-API keys are read **only** from this server's environment. Nothing secret is ever put in
-GDScript, Godot resources, exported builds or Git.
+- Listens on **127.0.0.1 only** (it refuses `--host` values that are not loopback and answers
+  403 to non-local clients). Nothing is sent to any other machine.
+- No chat, no cloud AI, no API keys, no `.env` file. Settings come from command-line flags and
+  optional `GENIE_STT_*` environment variables with safe defaults.
+- The Whisper model (`small`, 486,212,372 bytes, MIT) downloads **once** from a pinned Hugging Face
+  revision into the Hugging Face cache, without a token; after that it is loaded from the cache
+  with network access disabled. Hugging Face telemetry is disabled.
 
-This file is the backend reference (providers, API, errors, security, tests). Installation,
-Gemini key setup and voice setup are in [docs/AI_SETUP.md](../docs/AI_SETUP.md). In short:
+`Run_Game.bat` creates the environment, starts the service on a free port (8000–8010) while the
+game runs and stops it afterwards. Manually:
 
 ```powershell
-cd backend
-uv venv .venv --python 3.12            # or: python -m venv .venv
-uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+backend\.venv\Scripts\python.exe backend\main.py --port 8000 --prepare
 ```
 
-Check it with `curl.exe http://127.0.0.1:8000/health`. Every setting is listed with placeholder
-values in `.env.example`.
+Start the game with `-- --voice-port=8000` if you use another port than 8000.
 
-## Providers
+## Command line
 
-| `GENIE_PROVIDER` | What answers | Credentials |
+| Flag | Default | Meaning |
 |---|---|---|
-| `mock` (default) | Deterministic text built from the facts the game sends. **Not a language model**; the game labels it "Online AI (Mock Provider - not a real LLM)". | none |
-| `gemini` | Google Gemini through the official `google-genai` SDK (`GENIE_GEMINI_MODEL`, default `gemini-3.5-flash-lite`: stable, free-tier Flash-Lite). Async, JSON-schema output, max 400 output tokens, one attempt (no SDK retries). The game labels answers "Online AI — Google Gemini (model)". | `GEMINI_API_KEY` in `backend/.env` or the server environment |
-| `anthropic` | Claude through the official `anthropic` SDK (`GENIE_ANTHROPIC_MODEL`, default `claude-opus-5-5`, low effort, JSON-schema output). | `ant auth login`, or set `ANTHROPIC_API_KEY` in the server environment |
+| `--host` | `127.0.0.1` | loopback addresses only (`127.0.0.1`, `::1`, `localhost`) |
+| `--port` | `8000` | TCP port |
+| `--prepare` | off | download (if missing) and load the speech model at start-up instead of on the first request |
+| `--log-file` | console | log file (the launcher uses `backend/.runtime/voice-service.log`) |
+| `--log-level` | `info` | |
 
-The mock provider exists so the HTTP pipeline can be tested without credentials or a paid
-plan. The Gemini and Anthropic providers are implemented and unit-tested with mocked
-credentials and SDK responses; live calls have **not** been run by the project tooling (see
-"Live Gemini test" below for doing it yourself).
-
-### Gemini
-
-Key setup (your own free-tier key in the git-ignored `backend/.env`): see
-[docs/AI_SETUP.md](../docs/AI_SETUP.md#online-ai-backend-optional). With the key in place,
-`/health` shows `"provider":"gemini"` and `"ready":true` (`"ready":false` means the key is
-missing; the key itself is never shown).
-
-Model choice: `gemini-3.5-flash-lite` is listed as Stable and "Free of charge" on the free tier
-in Google's model and pricing pages (checked Dec 2026). If Google retires it, set
-`GENIE_GEMINI_MODEL` to another free-tier Flash / Flash-Lite model from
-<https://ai.google.dev/gemini-api/docs/models>; no code change is needed.
-
-What is sent to Gemini: only the chat question, the short game facts the game selected for it,
-and up to 2 earlier turns for follow-ups. Microphone audio is never sent; it is transcribed by
-the local `/stt` endpoint.
-
-| Gemini failure | Backend answer | Game behaviour |
-|---|---|---|
-| no / placeholder key | `/health` `ready:false`; `/chat` 502 `upstream_not_configured` (Gemini not called) | Online skipped, falls back to Local AI → FAQ |
-| invalid key, 401/403 | 502 `upstream_auth_error` | fallback; backend paused 30 s |
-| quota exhausted / 429 | 429 `upstream_quota_exhausted` or `upstream_rate_limited`, `Retry-After` from Gemini's RetryInfo | fallback; online paused ≥30 s (or Retry-After) |
-| model not found / retired | 502 `upstream_model_unavailable` | fallback; change `GENIE_GEMINI_MODEL` |
-| 5xx / overloaded | 502 `upstream_status_5xx` | fallback |
-| network error | 502 `upstream_unreachable` | fallback |
-| slower than `GENIE_UPSTREAM_TIMEOUT_SEC` | 504 `upstream_timeout` | fallback |
-| not JSON / wrong fields / cut off (MAX_TOKENS) / safety block | 502 `malformed_model_output` / `upstream_truncated` / `upstream_refusal` | fallback |
-
-### Live Gemini test (manual, uses your free quota: a few requests)
-
-With the backend running as above:
-```powershell
-$body = '{"message":"What is Aladdin''s special ability?","language":"en","intent":"special_ability","facts":["Aladdin''s special ability is a Wind Magic projectile: 22 damage, costs 35 energy, cooldown 1.8 s."]}'
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/chat -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
-```
-Expect `provider : gemini` and a short reply. Then in the game: Genie screen → provider
-**Online AI** → the backend label shows "online — Google Gemini (gemini-3.5-flash-lite)" and
-answers show "Source: Online AI — Google Gemini (...)". The server log shows one line per
-request with provider, intent, language, cache hit and latency, never the key or the text.
+Optional environment: `GENIE_STT_MODEL` (`small`), `GENIE_STT_DEVICE` (`cpu`; `cuda` needs CUDA
+libraries), `GENIE_STT_COMPUTE_TYPE` (`int8`), `GENIE_STT_MODEL_DIR` (download folder instead of
+the Hugging Face cache), `GENIE_STT_MAX_BODY_BYTES` (1,000,000), `GENIE_STT_MAX_AUDIO_SEC` (15),
+`GENIE_STT_TIMEOUT_SEC` (60), `GENIE_STT_RATE_LIMIT_PER_MINUTE` (12).
 
 ## API
 
-`GET /health` → `{"status":"ok","provider":"mock","model":"mock-genie-v1","ready":true,"version":"1.0.0","stt":{...}}`
+`GET /health` →
+`{"status":"ok","service":"genie-voice","version":"2.0.0","stt":{"available","state","provider","model","loaded","error",…}}`.
+`state` is `missing`, `downloading` (with byte progress), `installed`, `loading`, `ready`, or `error`.
 
-`POST /chat`
+`POST /stt/prepare` → starts the model download/load in the background (idempotent).
 
-```json
-{"message": "What is Aladdin's special ability?", "language": "en", "intent": "special_ability",
- "facts": ["..."], "history": [{"role": "user", "content": "..."}],
- "knowledge_version": "2026.12.03-1", "client_request_id": "12"}
-```
+`POST /stt` with `{"audio_wav_base64": "<16 kHz mono 16-bit WAV>", "language": "auto"|"en"|"ar"}` →
+`{"text", "language", "duration_sec", "processing_ms", "model"}`.
 
-→ `{"reply", "language", "intent", "suggested_questions", "provider", "model"}`
+| Status | `error` | When |
+|---|---|---|
+| 400 | `invalid_content_length` | bad `Content-Length` header |
+| 403 | `forbidden_non_local_client` | request from another machine |
+| 413 | `request_too_large` / `audio_too_long` | over the body or audio limit |
+| 422 | `invalid_audio_encoding` / `invalid_wav` / `unsupported_wav_format` / `audio_too_short` | not a usable 16 kHz mono 16-bit WAV (or request validation error) |
+| 429 | `rate_limited` / `stt_busy` | too many requests / another transcription running |
+| 501 | `stt_unavailable` | faster-whisper not installed |
+| 503 | `stt_model_downloading` / `stt_model_missing` | speech model not ready yet (download started) |
+| 504 | `stt_timeout` | slower than the timeout |
+| 500 | `stt_failed` | transcription error |
 
-| Status | Meaning |
-|---|---|
-| 413 | body larger than `GENIE_MAX_BODY_BYTES` |
-| 422 | validation failed (message 1–300 chars, language `en`/`ar`, known intent, ≤14 facts of ≤400 chars, ≤4 history turns) |
-| 429 | per-client rate limit (`GENIE_RATE_LIMIT_PER_MINUTE`), with `Retry-After` |
-| 502 | provider auth, refusal, truncation or malformed model JSON |
-| 504 | provider timeout (`GENIE_UPSTREAM_TIMEOUT_SEC`) |
-
-The client never trusts the model to label itself: the game derives the source label from
-the `provider` field, and still grounding-checks every reply against its own game data.
-
-### Speech-to-text (optional, offline)
-
-Install the voice extra once (adds faster-whisper; the multilingual `small` Whisper model,
-~480 MB, downloads on the first transcription into the Hugging Face cache, outside the repo):
-
-```powershell
-uv pip install --python .venv\Scripts\python.exe -r requirements-voice.txt
-```
-
-`POST /stt` with `{"audio_wav_base64": "<16 kHz mono 16-bit WAV>", "language": "auto"|"en"|"ar"}`
-→ `{"text", "language", "language_probability", "duration_sec", "provider": "faster-whisper", "model"}`.
-`/health` reports `"stt": {"available", "provider", "model", "loaded"}`.
-
-| Status | Meaning |
-|---|---|
-| 501 | faster-whisper not installed (`stt_unavailable`) |
-| 413 | body over `GENIE_STT_MAX_BODY_BYTES` or audio longer than `GENIE_STT_MAX_AUDIO_SEC` (15 s) |
-| 422 | not base64 / not a WAV / not 16 kHz mono 16-bit / shorter than 0.3 s / bad language |
-| 429 | STT rate limit (`GENIE_STT_RATE_LIMIT_PER_MINUTE`) or another transcription running (`stt_busy`) |
-| 504 | transcription slower than `GENIE_STT_TIMEOUT_SEC` |
-
-Transcription runs on this machine (CPU, int8 by default; `GENIE_STT_DEVICE=cuda` needs the
-CUDA/cuDNN libraries). Audio is decoded in memory, never written to disk, never logged and
-never sent anywhere; logs contain only language, duration and timing. In auto mode, if
-Whisper detects a language other than English or Arabic, the clip is re-transcribed in the
-likelier of the two. The first request is slower because it loads the model (~3–5 s once).
-
-## Security notes
-
-- Binds to `127.0.0.1` by default. **Do not expose it publicly as-is.** If you must, put it
-  behind a reverse proxy with HTTPS (e.g. Caddy or nginx with a certificate), add
-  authentication (e.g. a shared bearer token checked in a middleware, or the proxy's auth),
-  and keep the rate limit on. Never ship the provider key to players.
-- Logs record metadata only (provider, intent, language, cache hit, latency, request id),
-  never message text or keys.
-- Player text is wrapped in `<<< >>>` delimiters and treated as data in the system prompt;
-  model output is plain text that the game displays. It is never executed and cannot change
-  gameplay.
+Logs record request metadata only (sizes, durations, codes) — never audio or transcripts. Audio is
+processed in memory and never written to disk.
 
 ## Tests
 
 ```powershell
-cd backend
-.venv\Scripts\python.exe -m pytest -q tests
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+backend\.venv\Scripts\python.exe -m pytest -q backend\tests
 ```
 
-No network or credentials are needed: provider SDKs are mocked and keys are fake. Because
-`main.py` loads `backend/.env` at import, run the tests with `$env:GENIE_PROVIDER = "mock"` and a
-fake `$env:GEMINI_API_KEY` if your `.env` holds a real key (`python-dotenv` never overrides
-variables that are already set). For the Godot live-backend tests, start a separate mock backend
-the same way on another port and set `GENIE_TEST_BACKEND_URL` to it.
-
-Real Whisper tests are opt-in (they need the downloaded
-model and two spoken clips, which are not committed):
+`tests/conftest.py` blocks every non-loopback network connection during the tests; the Whisper
+model and its download are faked. Opt-in check with the real cached model (no network):
 
 ```powershell
 $env:GENIE_STT_REAL = "1"
-$env:GENIE_STT_TEST_WAV_DIR = "C:\path\to\clips"   # en_q.wav and ar_q.wav, 16 kHz mono 16-bit
-.venv\Scripts\python.exe -m pytest -q tests/test_stt.py -k real
+$env:GENIE_STT_TEST_WAV_DIR = "C:\path\to\clips"   # optional: en_q.wav and ar_q.wav, 16 kHz mono 16-bit
+backend\.venv\Scripts\python.exe -m pytest -q backend\tests\test_stt.py -k real
 ```
+
+Dependencies: FastAPI, Pydantic, Uvicorn, NumPy, faster-whisper (CTranslate2) — MIT/BSD/Apache-2.0.

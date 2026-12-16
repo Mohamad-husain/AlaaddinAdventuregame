@@ -1,16 +1,15 @@
 extends Node
-## Genie AI orchestrator.
+## Genie AI orchestrator. Fully local: no cloud service, account or API key is involved.
 ##
 ## Pipeline for every question:
 ##   input validation -> analysis (language/intent/entities) -> verified answer for exact-fact intents
-##   -> response cache -> client rate limit -> provider chain -> sanitizing + grounding check
-##   -> structured response (AIResponseSchema) -> cache store
+##   -> response cache -> client rate limit -> Local NobodyWho (Qwen GGUF) inference
+##   -> sanitizing + grounding check -> structured response (AIResponseSchema) -> cache store
 ##
-## Provider chain by mode:
-##   "local"  : Local NobodyWho model -> Offline FAQ
-##   "online" : HTTP backend (FastAPI proxy) -> Local NobodyWho -> Offline FAQ
-##   "auto"   : same as online, but skips the backend while it is known to be down
-## The Godot client never holds API keys: the backend owns them (see backend/README.md).
+## When the local model is missing, downloading, initializing, times out or gives an answer that
+## fails the grounding check, the deterministic Offline FAQ / verified game guide answers instead
+## (clearly labelled non-AI). The model file itself is found, verified and downloaded by the
+## LocalModelManager autoload. Speech-to-text goes to the local voice service on 127.0.0.1 only.
 
 # --- Original signals (kept for existing consumers such as GameManager smoke tests) ---
 signal model_loading_started
@@ -30,27 +29,28 @@ signal request_completed(request_id: int, response: Dictionary)
 signal request_cancelled(request_id: int)
 signal request_rejected(reason: String, retry_after_ms: int)
 signal provider_fallback(request_id: int, from_provider: String, reason: String)
-signal backend_status_changed(status: Dictionary)
+signal voice_status_changed(status: Dictionary)
 
 const MAX_INPUT_CHARS: int = GeniePrompt.MAX_INPUT_CHARS
 const MAX_RESPONSE_CHARS: int = 1200 # hard cap on raw streamed characters
 const CONTEXT_SIZE: int = 2048
 const GENIE_SYSTEM_PROMPT: String = GeniePrompt.SYSTEM_PROMPT
 const AI_SETTINGS_PATH := "user://ai_settings.cfg"
-const PROVIDER_MODES: Array[String] = ["local", "online", "auto"]
-const DEFAULT_BACKEND_URL := "http://127.0.0.1:8000"
-const BACKEND_RETRY_COOLDOWN_MS := 30000
+const DEFAULT_VOICE_PORT := 8000
+const LOOPBACK_HOSTS: Array[String] = ["127.0.0.1", "localhost", "[::1]"]
 ## Blocks Chinese/Japanese/Korean characters and Markdown markers at the sampler level.
 const OUTPUT_REGEX := "[^\\p{Han}\\p{Hiragana}\\p{Katakana}\\p{Hangul}*#`_|]*"
 
 # --- Configurable settings (persisted in user://ai_settings.cfg, never in the repo) ---
-var provider_mode: String = "local"
-var backend_url: String = DEFAULT_BACKEND_URL
+## Local voice (speech-to-text) service. Always a loopback address; the launcher may pass
+## another port with "-- --voice-port=N".
+var voice_service_url: String = "http://127.0.0.1:%d" % DEFAULT_VOICE_PORT
 var local_timeout_sec: float = 25.0
-var online_timeout_sec: float = 12.0
 var health_timeout_sec: float = 3.0
-## Runtime switch: when false the provider chain never uses the local model (tests, low-end PCs).
+## Runtime switch: when false the local model is never used (tests, low-end PCs).
 var local_model_enabled: bool = true
+## Load the model automatically once it is installed (not during a match).
+var auto_initialize: bool = true
 
 var cache := AIResponseCache.new(64, 600.0)
 var rate_limiter := AIRateLimiter.new(1.5, 8, 60.0)
@@ -70,12 +70,12 @@ var _request_counter: int = 0
 var _active_request_id: int = -1
 var _local_gen_rid: int = -1
 var _local_timed_out: bool = false
-var _http: AIHttpClient = null
-var _backend_down_until_ms: int = 0
-var _backend_status: Dictionary = {"state": "unknown"}
+var _pending_auto_load: bool = false
+var _voice_status: Dictionary = {"state": "unknown"}
+var _voice_http: AIHttpClient = null
 
-# --- Speech-to-text (optional voice bonus; transcribed locally by the backend) ---
-## The first request also loads the Whisper model on the backend, hence the generous limit.
+# --- Speech-to-text (transcribed on this PC by the local voice service) ---
+## The first request also loads the Whisper model in the service, hence the generous limit.
 var stt_timeout_sec: float = 60.0
 const STT_MAX_WAV_BYTES := 44 + 16000 * 2 * 16 # ~16 s of 16 kHz mono 16-bit audio
 var _stt_http: AIHttpClient = null
@@ -84,8 +84,13 @@ var _stt_token: int = 0
 
 func _ready() -> void:
 	_load_ai_settings()
+	_apply_cmdline_voice_port()
 	if SettingsManager != null and not SettingsManager.settings_changed.is_connected(_on_game_settings_changed):
 		SettingsManager.settings_changed.connect(_on_game_settings_changed)
+	var mgr := _manager()
+	if mgr != null:
+		mgr.model_ready.connect(_on_model_ready)
+	_connect_scene_manager.call_deferred()
 
 
 # ---------------------------------------------------------------------------
@@ -121,8 +126,29 @@ func get_last_error() -> String:
 	return _last_error
 
 
-func get_backend_status() -> Dictionary:
-	return _backend_status.duplicate()
+func get_voice_status() -> Dictionary:
+	return _voice_status.duplicate()
+
+
+## One status for the UI: plugin_missing | checking | verifying | missing | downloading |
+## paused | failed | initializing | ready | installed (found but not loaded yet) | disabled.
+func get_local_ai_status() -> Dictionary:
+	var mgr := _manager()
+	var s: Dictionary = mgr.get_status() if mgr != null else {"state": "missing"}
+	if not local_model_enabled:
+		s["state"] = "disabled"
+	elif not is_plugin_available():
+		s["state"] = "plugin_missing"
+	elif is_model_loaded():
+		s["state"] = "ready"
+		s["path"] = _loaded_path
+	elif _is_loading:
+		s["state"] = "initializing"
+	elif str(s.get("state", "")) == "ready":
+		s["state"] = "installed"
+	if not _last_error.is_empty() and str(s.get("state", "")) == "installed":
+		s["load_error"] = _last_error
+	return s
 
 
 func get_active_request_id() -> int:
@@ -133,45 +159,47 @@ func get_active_request_id() -> int:
 # Settings
 # ---------------------------------------------------------------------------
 
-func set_provider_mode(mode: String) -> void:
-	if not PROVIDER_MODES.has(mode):
-		return
-	provider_mode = mode
-	_backend_down_until_ms = 0
-	_save_ai_settings()
-
-
-func set_backend_url(url: String) -> void:
+## Accepts only http://<loopback>:<port>; anything else is refused (returns false).
+func set_voice_service_url(url: String) -> bool:
 	var u := url.strip_edges().trim_suffix("/")
-	if not (u.begins_with("http://") or u.begins_with("https://")):
-		return
-	backend_url = u
-	_backend_down_until_ms = 0
-	_save_ai_settings()
+	if not is_loopback_url(u):
+		return false
+	voice_service_url = u
+	return true
 
 
+static func is_loopback_url(u: String) -> bool:
+	if not u.begins_with("http://"):
+		return false
+	var rest := u.substr(7)
+	var slash := rest.find("/")
+	var hostport := rest if slash < 0 else rest.substr(0, slash)
+	var host := hostport
+	if hostport.begins_with("["):
+		host = hostport.substr(0, hostport.find("]") + 1)
+	elif hostport.contains(":"):
+		host = hostport.substr(0, hostport.rfind(":"))
+	return LOOPBACK_HOSTS.has(host.to_lower())
+
+
+## Reads only the local tuning values. Settings from older versions (provider mode, cloud
+## backend URL) are ignored and left untouched in the file.
 func _load_ai_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(AI_SETTINGS_PATH) != OK:
 		return
-	var mode := str(cfg.get_value("ai", "provider_mode", provider_mode))
-	if PROVIDER_MODES.has(mode):
-		provider_mode = mode
-	var url := str(cfg.get_value("ai", "backend_url", backend_url)).strip_edges().trim_suffix("/")
-	if url.begins_with("http://") or url.begins_with("https://"):
-		backend_url = url
 	local_timeout_sec = clampf(float(cfg.get_value("ai", "local_timeout_sec", local_timeout_sec)), 5.0, 120.0)
-	online_timeout_sec = clampf(float(cfg.get_value("ai", "online_timeout_sec", online_timeout_sec)), 3.0, 60.0)
+	var voice := str(cfg.get_value("voice", "service_url", "")).strip_edges().trim_suffix("/")
+	if is_loopback_url(voice):
+		voice_service_url = voice
 
 
-func _save_ai_settings() -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(AI_SETTINGS_PATH)
-	cfg.set_value("ai", "provider_mode", provider_mode)
-	cfg.set_value("ai", "backend_url", backend_url)
-	cfg.set_value("ai", "local_timeout_sec", local_timeout_sec)
-	cfg.set_value("ai", "online_timeout_sec", online_timeout_sec)
-	cfg.save(AI_SETTINGS_PATH)
+func _apply_cmdline_voice_port() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--voice-port="):
+			var p := a.substr(13)
+			if p.is_valid_int() and int(p) > 0 and int(p) < 65536:
+				voice_service_url = "http://127.0.0.1:%d" % int(p)
 
 
 func _on_game_settings_changed() -> void:
@@ -179,50 +207,48 @@ func _on_game_settings_changed() -> void:
 	cache.clear()
 
 
+func _manager() -> Node:
+	return get_node_or_null("/root/LocalModelManager")
+
+
+func _connect_scene_manager() -> void:
+	var sm := get_node_or_null("/root/SceneManager")
+	if sm != null and not sm.screen_changed.is_connected(_on_screen_changed):
+		sm.screen_changed.connect(_on_screen_changed)
+
+
+func _in_match() -> bool:
+	var sm := get_node_or_null("/root/SceneManager")
+	return sm != null and int(sm.get("current_screen")) == int(Constants.ScreenId.GAMEPLAY)
+
+
+## A verified model just became available (found at startup or finished downloading):
+## initialize it right away, unless a match is running (then right after the match).
+func _on_model_ready(_path: String) -> void:
+	if not auto_initialize or not local_model_enabled or not is_plugin_available() or is_model_loaded() or _is_loading:
+		return
+	if _in_match():
+		_pending_auto_load = true
+		return
+	load_model()
+
+
+func _on_screen_changed(_screen_id: int) -> void:
+	if _pending_auto_load and not _in_match():
+		_pending_auto_load = false
+		_on_model_ready("")
+
+
 # ---------------------------------------------------------------------------
 # Model loading (NobodyWho v13)
 # ---------------------------------------------------------------------------
 
+## Path of the verified local model ("" while it is missing, downloading or being checked).
+## Finding and verifying the file is LocalModelManager's job; partial or unverified
+## downloads are never returned here.
 func resolve_model_path() -> String:
-	var candidates: Array[String] = []
-	if SettingsManager != null and not SettingsManager.custom_model_path.strip_edges().is_empty():
-		candidates.append(SettingsManager.custom_model_path.strip_edges())
-
-	var exe_dir := OS.get_executable_path().get_base_dir()
-	if not exe_dir.is_empty():
-		candidates.append(exe_dir.path_join("models").path_join(Constants.DEFAULT_MODEL_FILENAME))
-		candidates.append(exe_dir.path_join(Constants.DEFAULT_MODEL_FILENAME))
-
-	candidates.append(ProjectSettings.globalize_path("res://models/" + Constants.DEFAULT_MODEL_FILENAME))
-	candidates.append(ProjectSettings.globalize_path("user://models/" + Constants.DEFAULT_MODEL_FILENAME))
-
-	for raw_p in candidates:
-		var p := ProjectSettings.globalize_path(raw_p) if raw_p.begins_with("res://") or raw_p.begins_with("user://") else raw_p
-		if FileAccess.file_exists(p):
-			return p
-
-	# Fallback: scan res://models, exe/models, user://models for any .gguf file
-	var dirs_to_scan: Array[String] = [
-		exe_dir.path_join("models") if not exe_dir.is_empty() else "",
-		ProjectSettings.globalize_path("res://models"),
-		ProjectSettings.globalize_path("user://models"),
-	]
-	for d in dirs_to_scan:
-		if d.is_empty() or not DirAccess.dir_exists_absolute(d):
-			continue
-		var dir := DirAccess.open(d)
-		if dir == null:
-			continue
-		dir.list_dir_begin()
-		var fname := dir.get_next()
-		while not fname.is_empty():
-			if not dir.current_is_dir() and fname.to_lower().ends_with(".gguf"):
-				dir.list_dir_end()
-				return d.path_join(fname)
-			fname = dir.get_next()
-		dir.list_dir_end()
-
-	return ""
+	var mgr := _manager()
+	return mgr.get_model_path() if mgr != null else ""
 
 
 func is_model_available() -> bool:
@@ -240,12 +266,19 @@ func load_model(override_path: String = "") -> bool:
 			await get_tree().process_frame
 		return is_model_loaded()
 
-	var target_path := override_path.strip_edges() if not override_path.strip_edges().is_empty() else resolve_model_path()
+	var target_path := override_path.strip_edges()
+	if target_path.is_empty():
+		var mgr := _manager()
+		if mgr != null and str(mgr.state) in ["unchecked", "checking", "verifying"]:
+			_is_loading = true # report "initializing" while the file is checked
+			await mgr.check_models()
+			_is_loading = false
+		target_path = resolve_model_path()
 	if target_path.begins_with("res://") or target_path.begins_with("user://"):
 		target_path = ProjectSettings.globalize_path(target_path)
 
 	if target_path.is_empty() or not FileAccess.file_exists(target_path):
-		_last_error = "No GGUF model file found. Place a .gguf model in models/ (e.g. %s)." % Constants.DEFAULT_MODEL_FILENAME
+		_last_error = "The local AI model is not installed yet (it downloads automatically; %s)." % Constants.DEFAULT_MODEL_FILENAME
 		model_load_failed.emit(_last_error)
 		return false
 
@@ -372,7 +405,7 @@ func ask(raw_prompt: String) -> Dictionary:
 			response["meta"]["cached_from"] = response["source"]
 			response["source"] = "cache"
 
-	# 3) Client-side rate limit before spending any compute or API quota.
+	# 3) Client-side rate limit before spending any local compute.
 	if response.is_empty():
 		var rl := rate_limiter.check()
 		if not bool(rl["allowed"]):
@@ -380,19 +413,17 @@ func ask(raw_prompt: String) -> Dictionary:
 			return _reject("rate_limited", int(rl["retry_after_ms"]), rid)
 		rate_limiter.record()
 
-	# 4) Provider chain.
+	# 4) Local LLM, then the Offline FAQ.
 	if response.is_empty():
 		for provider in _provider_chain():
 			if _is_stale(rid):
 				break
 			var result: Dictionary
 			match provider:
-				"online":
-					result = await _run_online(rid, question, analysis)
 				"local":
 					result = await _run_local(rid, question, analysis)
 				_:
-					result = {"ok": true, "response": _knowledge_response(analysis, "faq", {"reason": "fallback"})}
+					result = {"ok": true, "response": _knowledge_response(analysis, "faq", {"reason": "fallback", "local_ai": str(get_local_ai_status().get("state", ""))})}
 			if bool(result.get("cancelled", false)) or _is_stale(rid) or _cancel_requested:
 				response = {}
 				break
@@ -421,7 +452,7 @@ func ask(raw_prompt: String) -> Dictionary:
 		_log("request %d: invalid response (%s), using FAQ" % [rid, ", ".join(check["errors"])])
 		response = _knowledge_response(analysis, "faq", {"reason": "schema_invalid", "request_id": rid})
 
-	if not cache_key.is_empty() and ["local", "online", "online_mock"].has(str(response["source"])):
+	if not cache_key.is_empty() and str(response["source"]) == "local":
 		cache.put(cache_key, response)
 
 	_remember_turn(question, str(response["reply"]), analysis)
@@ -432,15 +463,13 @@ func ask(raw_prompt: String) -> Dictionary:
 	return {"status": "ok", "request_id": rid, "response": response}
 
 
-## Stops the current answer (local generation or HTTP request). Safe to call anytime.
+## Stops the current answer. Safe to call anytime.
 func cancel_generation() -> void:
 	if not _busy and not _is_generating:
 		return
 	_cancel_requested = true
 	if _chat != null and _is_generating:
 		_chat.stop_generation()
-	if _http != null:
-		_http.cancel_all()
 
 
 ## Cancels any in-flight answer, invalidates it, and forgets the conversation.
@@ -472,50 +501,51 @@ func get_fallback_faq_response(question: String) -> String:
 
 
 # ---------------------------------------------------------------------------
-# Backend health
+# Local voice service health
 # ---------------------------------------------------------------------------
 
-func check_backend_health() -> Dictionary:
-	var r := await _get_http().request_json(HTTPClient.METHOD_GET, backend_url + "/health", null, health_timeout_sec)
+## Asks the local voice service (127.0.0.1 only) how speech-to-text is doing.
+## Returns {state, detail...}; state: ready | loading | downloading | missing | unavailable |
+## error | offline (service not running) | cancelled.
+func check_voice_service() -> Dictionary:
+	if not is_loopback_url(voice_service_url):
+		_voice_status = {"state": "offline", "error": "non_loopback_url_refused"}
+		voice_status_changed.emit(_voice_status.duplicate())
+		return _voice_status.duplicate()
+	var r := await _get_voice_http().request_json(HTTPClient.METHOD_GET, voice_service_url + "/health", null, health_timeout_sec)
 	if str(r.get("error", "")) == "cancelled":
-		return {"state": "cancelled", "url": backend_url}
-	var status := {"state": "offline", "error": str(r.get("error", "")), "url": backend_url}
+		return {"state": "cancelled"}
+	var status := {"state": "offline", "error": str(r.get("error", ""))}
 	if bool(r.get("ok", false)):
 		var parsed: Variant = JSON.parse_string(str(r.get("body", "")))
-		if parsed is Dictionary and str(parsed.get("status", "")) == "ok" and not bool(parsed.get("ready", true)):
-			# Backend runs but its AI provider (e.g. Gemini) has no key: skip it without spending requests.
-			status = {"state": "offline", "error": "provider_key_missing", "provider": str(parsed.get("provider", "")), "url": backend_url}
-		elif parsed is Dictionary and str(parsed.get("status", "")) == "ok":
-			status = {
-				"state": "online",
-				"provider": str(parsed.get("provider", "")),
-				"model": str(parsed.get("model", "")),
-				"url": backend_url,
-			}
-			_backend_down_until_ms = 0
+		if parsed is Dictionary and str(parsed.get("status", "")) == "ok" and parsed.get("stt") is Dictionary:
+			var stt: Dictionary = parsed["stt"]
+			status = stt.duplicate()
+			status["state"] = str(stt.get("state", "unavailable"))
 		else:
-			status = {"state": "offline", "error": "malformed_health_response", "url": backend_url}
-	if status["state"] != "online":
-		_backend_down_until_ms = Time.get_ticks_msec() + BACKEND_RETRY_COOLDOWN_MS
-	_backend_status = status
-	backend_status_changed.emit(status)
-	return status
+			status = {"state": "offline", "error": "not_the_voice_service"}
+	_voice_status = status
+	voice_status_changed.emit(status.duplicate())
+	return status.duplicate()
 
 
 # ---------------------------------------------------------------------------
-# Speech-to-text (voice bonus)
+# Speech-to-text
 # ---------------------------------------------------------------------------
 
-## Sends a short WAV (16 kHz mono 16-bit, from SpeechRecorder) to the local backend's /stt
-## endpoint, which transcribes it on this machine with faster-whisper. Never touches the chat.
-## Returns {ok, text, language, error, retry_after}. error codes: invalid_audio,
-## stt_unavailable (backend has no faster-whisper), stt_backend_unavailable, stt_timeout,
-## stt_busy, audio_too_long, audio_too_short, no_speech, cancelled, stt_failed.
+## Sends a short WAV (16 kHz mono 16-bit, from SpeechRecorder) to the local voice service's
+## /stt endpoint on 127.0.0.1, which transcribes it on this machine with faster-whisper.
+## Never touches the chat. Returns {ok, text, language, error, retry_after}. error codes:
+## invalid_audio, stt_unavailable (no faster-whisper), stt_backend_unavailable (service not
+## running), stt_model_downloading, stt_model_missing, stt_timeout, stt_busy, audio_too_long,
+## audio_too_short, no_speech, cancelled, stt_failed.
 func transcribe_speech(wav: PackedByteArray, language: String = "auto") -> Dictionary:
 	if wav.size() <= 44 or wav.size() > STT_MAX_WAV_BYTES:
 		return _stt_fail("invalid_audio")
 	if not ["auto", "en", "ar"].has(language):
 		language = "auto"
+	if not is_loopback_url(voice_service_url):
+		return _stt_fail("stt_backend_unavailable")
 	_stt_token += 1
 	var token := _stt_token
 	var payload := {
@@ -523,7 +553,7 @@ func transcribe_speech(wav: PackedByteArray, language: String = "auto") -> Dicti
 		"language": language,
 		"client_request_id": "stt-%d" % token,
 	}
-	var r := await _get_stt_http().request_json(HTTPClient.METHOD_POST, backend_url + "/stt", payload, stt_timeout_sec)
+	var r := await _get_stt_http().request_json(HTTPClient.METHOD_POST, voice_service_url + "/stt", payload, stt_timeout_sec)
 	if token != _stt_token or str(r.get("error", "")) == "cancelled":
 		return _stt_fail("cancelled")
 	if not bool(r.get("ok", false)):
@@ -591,11 +621,6 @@ func _get_stt_http() -> AIHttpClient:
 
 func _provider_chain() -> Array[String]:
 	var chain: Array[String] = []
-	var backend_cooling := Time.get_ticks_msec() < _backend_down_until_ms
-	if provider_mode == "online" and not backend_cooling:
-		chain.append("online")
-	elif provider_mode == "auto" and not backend_cooling:
-		chain.append("online")
 	if local_model_enabled and is_model_available():
 		chain.append("local")
 	chain.append("faq")
@@ -670,61 +695,6 @@ func _run_local(rid: int, question: String, analysis: Dictionary) -> Dictionary:
 	return {"ok": true, "response": _checked_llm_response(reply, analysis, "local", meta)}
 
 
-func _run_online(rid: int, question: String, analysis: Dictionary) -> Dictionary:
-	var lang := str(analysis["language"])
-	var intent := str(analysis["intent"])
-	var payload := {
-		"message": question,
-		"language": lang,
-		"intent": intent,
-		"facts": GameKnowledge.get_facts(intent, analysis["entities"], lang),
-		"history": GeniePrompt.build_history(_conversation_turns, analysis),
-		"knowledge_version": GameKnowledge.KNOWLEDGE_VERSION,
-		"client_request_id": str(rid),
-	}
-	request_progress.emit(rid, "", "online")
-	# A quick /health probe first when the backend state is unknown, so an absent backend
-	# costs ~health_timeout_sec instead of the full chat timeout.
-	if str(_backend_status.get("state", "unknown")) != "online":
-		var health := await check_backend_health()
-		if _is_stale(rid) or _cancel_requested or str(health.get("state", "")) == "cancelled":
-			return {"cancelled": true}
-		if str(health.get("state", "")) != "online":
-			return {"ok": false, "error": "backend_unavailable"}
-	var r := await _get_http().request_json(HTTPClient.METHOD_POST, backend_url + "/chat", payload, online_timeout_sec)
-	if str(r.get("error", "")) == "cancelled" or _is_stale(rid):
-		return {"cancelled": true}
-	if not bool(r.get("ok", false)):
-		var err := str(r.get("error", "unknown"))
-		# The backend says why (e.g. upstream_auth_error, upstream_quota_exhausted); show that.
-		var detail := err
-		var body := str(r.get("body", "")).strip_edges()
-		if body.begins_with("{"):
-			var eb: Variant = JSON.parse_string(body)
-			if eb is Dictionary and typeof(eb.get("error")) == TYPE_STRING:
-				detail = str(eb["error"])
-		if err in ["backend_unavailable", "timeout", "upstream_error", "server_error"]:
-			_backend_down_until_ms = Time.get_ticks_msec() + BACKEND_RETRY_COOLDOWN_MS
-			_backend_status = {"state": "offline", "error": detail, "url": backend_url}
-			backend_status_changed.emit(_backend_status)
-		elif err == "rate_limited":
-			# Provider quota / rate limit: pause online requests instead of retrying every question.
-			var wait_ms := maxi(BACKEND_RETRY_COOLDOWN_MS, int(float(r.get("retry_after", 0.0)) * 1000.0))
-			_backend_down_until_ms = Time.get_ticks_msec() + wait_ms
-			_backend_status = {"state": "offline", "error": detail, "url": backend_url}
-			backend_status_changed.emit(_backend_status)
-		return {"ok": false, "error": detail, "retry_after": r.get("retry_after", 0.0)}
-	var parsed := AIResponseSchema.from_backend_json(str(r.get("body", "")), intent)
-	if not bool(parsed["ok"]):
-		return {"ok": false, "error": "malformed_response"}
-	var resp: Dictionary = parsed["response"]
-	var reply := GeniePrompt.sanitize_final(str(resp["reply"]))
-	var checked := _checked_llm_response(reply, analysis, str(resp["source"]), resp["meta"])
-	if checked["source"] != "knowledge" and not resp["suggested_questions"].is_empty():
-		checked["suggested_questions"] = resp["suggested_questions"]
-	return {"ok": true, "response": checked}
-
-
 ## Applies the grounding check; an answer that fails it is replaced with verified data
 ## (and labeled as such), so an unverified model claim is never shown as fact.
 func _checked_llm_response(reply: String, analysis: Dictionary, source: String, meta: Dictionary) -> Dictionary:
@@ -755,7 +725,7 @@ func _cache_key(analysis: Dictionary) -> String:
 		analysis["language"],
 		analysis["intent"],
 		JSON.stringify(analysis["entities"], "", true),
-		provider_mode,
+		_loaded_path.get_file(),
 		GameKnowledge.get_fingerprint(),
 	])
 
@@ -790,12 +760,12 @@ func _reject(reason: String, retry_after_ms: int, rid: int = -1) -> Dictionary:
 	return {"status": "rejected", "request_id": rid, "reason": reason, "retry_after_ms": retry_after_ms}
 
 
-func _get_http() -> AIHttpClient:
-	if _http == null or not is_instance_valid(_http):
-		_http = AIHttpClient.new()
-		_http.name = "AIHttpClient"
-		add_child(_http)
-	return _http
+func _get_voice_http() -> AIHttpClient:
+	if _voice_http == null or not is_instance_valid(_voice_http):
+		_voice_http = AIHttpClient.new()
+		_voice_http.name = "AIVoiceHealthClient"
+		add_child(_voice_http)
+	return _voice_http
 
 
 func _log(msg: String) -> void:
