@@ -14,7 +14,7 @@ The Genie's language model (~1.1 GB) is downloaded by the game itself on first l
 progress card; -DownloadModel does it here instead (for preparing an offline copy).
 
 Nothing is installed system-wide and nothing needs administrator rights. Downloads are limited
-to public files from pinned official sources: Godot (only if not found and you agree), the
+to public files from pinned official sources: Godot (automatically on Launch if not found), the
 NobodyWho extension, Python packages for voice input, and the models. No API keys, accounts or
 cloud AI services are used.
 #>
@@ -84,6 +84,16 @@ function Get-StateDir([string]$Root) {
 function Invoke-Download([string]$Uri, [string]$Destination, [string]$Label) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force | Out-Null
     $partial = "$Destination.partial"
+    # curl handles GitHub release redirects reliably on Windows, where HttpClient can
+    # leave an empty partial file while waiting for the response body.
+    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+    if ($curl) {
+        Write-Host "   Downloading $Label..."
+        & $curl.Source -L --fail --retry 3 --connect-timeout 15 -o $partial $Uri
+        if ($LASTEXITCODE -ne 0) { throw "Download failed for $Label (curl exit $LASTEXITCODE)." }
+        Move-Item -LiteralPath $partial -Destination $Destination -Force
+        return
+    }
     $client = New-Object System.Net.Http.HttpClient
     $client.Timeout = [TimeSpan]::FromHours(4)
     $client.DefaultRequestHeaders.UserAgent.ParseAdd($UserAgent)
@@ -181,7 +191,7 @@ function Get-GodotSearchPaths([string]$Root) {
 function Install-PortableGodot([string]$Root) {
     $target = Join-Path $Root '.tools\godot'
     Write-Note "Godot $RequiredGodotVersion was not found on this PC."
-    if (-not $Yes) {
+    if (-not $Yes -and $Mode -ne 'Launch') {
         $answer = Read-Host "   Download the official portable Godot $RequiredGodotVersion (about 70 MB) into this project's .tools folder? [Y/n]"
         if ($answer -and $answer -notmatch '^(y|yes)$') { return $null }
     }
@@ -213,14 +223,14 @@ function Resolve-Godot([string]$Root, [bool]$AllowInstall) {
         $seen[$candidate.ToLowerInvariant()] = $true
         $exe = $candidate -replace '(?i)_console\.exe$', '.exe'
         if (Test-GodotCandidate $exe) {
-            Set-Content -LiteralPath (Join-Path (Get-StateDir $Root) 'godot-path.txt') -Value $exe -NoNewline
+            try { Set-Content -LiteralPath (Join-Path (Get-StateDir $Root) 'godot-path.txt') -Value $exe -NoNewline } catch { Write-Note "Could not cache Godot path: $($_.Exception.Message)" }
             return $exe
         }
     }
     if ($AllowInstall) {
         $installed = Install-PortableGodot $Root
         if ($installed -and (Test-GodotCandidate $installed)) {
-            Set-Content -LiteralPath (Join-Path (Get-StateDir $Root) 'godot-path.txt') -Value $installed -NoNewline
+            try { Set-Content -LiteralPath (Join-Path (Get-StateDir $Root) 'godot-path.txt') -Value $installed -NoNewline } catch { Write-Note "Could not cache Godot path: $($_.Exception.Message)" }
             return $installed
         }
     }
@@ -253,7 +263,7 @@ function Update-ProjectImport([string]$Root, [string]$Godot) {
     $console = Get-ConsoleGodot $Godot
     $log = Join-Path (Get-StateDir $Root) 'import.log'
     $p = Start-Process -FilePath $console -ArgumentList "--headless --path `"$Root`" --import" -RedirectStandardOutput $log -RedirectStandardError "$log.err" -WindowStyle Hidden -PassThru -Wait
-    if ($p.ExitCode -ne 0) { Write-Note "Godot import exited with code $($p.ExitCode); see $log" }
+    if ($p.ExitCode -ne 0) { throw "Godot import failed with code $($p.ExitCode); see $log" }
     Set-Content -LiteralPath $marker -Value (Get-Date -Format o) -NoNewline
     Write-Ok 'Project imported.'
 }
@@ -528,9 +538,7 @@ try {
     $godot = Resolve-Godot $root $true
     Write-Ok "Godot: $godot"
 
-    try { Install-NobodyWho $root } catch {
-        Write-Note "Local AI engine not installed ($($_.Exception.Message)). The game runs; the Genie uses its Offline FAQ."
-    }
+    Install-NobodyWho $root
     Update-ProjectImport $root $godot
     if ($DownloadModel) { Install-Model $root }
 

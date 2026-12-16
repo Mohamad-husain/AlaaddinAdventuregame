@@ -6,7 +6,7 @@ computer. A **Genie AI assistant** answers questions about the game in English a
 language model that runs **locally on your PC** (no internet, account or API key after the one-time
 model download), and a built-in offline FAQ.
 
-**Quick start (Windows):** clone the repository and double-click **`Run_Game.bat`**.
+**Quick start (Windows):** download the repository ZIP, extract it, then double-click **`Run_Game.bat`**. The first launch automatically downloads Godot and the local AI engine if needed, imports the artwork, and opens the game. Keep an internet connection for this first setup.
 
 University project, Group 5 (roles in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md)).
 
@@ -158,7 +158,7 @@ git clone https://github.com/Mohamad-husain/AlaaddinAdventuregame.git
 Then double-click **`Run_Game.bat`**. It:
 
 1. finds Godot 4.7.2 (`-GodotExecutable`, the `ALADDIN_GODOT` variable, the last path it found,
-   `PATH`, common install folders, or a portable copy it downloads after asking);
+   `PATH`, common install folders, or a portable copy it downloads automatically);
 2. installs or verifies the pinned NobodyWho engine DLL (SHA-256) and imports the project on the
    first run;
 3. starts the game;
@@ -171,6 +171,8 @@ On the **first launch** the game itself downloads the Genie model (≈1.12 GB, o
 card in the corner of the menus; the Genie uses its Offline FAQ until it is done. On **later
 launches** nothing is downloaded: the verified model loads in a few seconds. **Offline**, the game
 starts and plays normally; the Genie uses the model if it is already installed, otherwise its FAQ.
+The GitHub source ZIP does not contain the large native engine or model. Leave `Run_Game.bat` open
+while playing; launching `project.godot` directly on a fresh download skips the first-run setup.
 
 `setup.bat` does the same preparation without starting the game (add `-DownloadModel` to fetch
 the model too); `powershell -ExecutionPolicy Bypass -File setup.ps1 -Mode Check` only reports what
