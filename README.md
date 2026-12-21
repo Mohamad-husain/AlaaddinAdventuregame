@@ -311,5 +311,5 @@ integration (Genie and the VS AI opponent on this branch). See
 [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md). Do not commit model weights, `.godot/`, exports,
 native binaries, partial downloads, virtual environments, caches, recordings or private files.
 
-Third-party: Godot Engine (MIT), NobodyWho (EUPL-1.2), Qwen2.5-1.5B-Instruct GGUF (Apache-2.0), Cairo
+Third-party: Godot Engine (MIT), NobodyWho (EUPL-1.2), Qwen2.5-1.5B-Instruct GGUF (Apache-2.0), Skranji (SIL OFL)
 font (SIL OFL), FastAPI/Pydantic (MIT), faster-whisper (MIT) with OpenAI Whisper weights (MIT). Full list and art notes: [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md).

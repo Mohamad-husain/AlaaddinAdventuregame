@@ -20,6 +20,10 @@ config/icon="res://assets/ui/logos/game_icon.svg"
 driver/enable_input=true
 general/text_to_speech=true
 
+[gui]
+
+theme/custom="res://resources/themes/default_ui_theme.tres"
+
 [autoload]
 
 Constants="*res://autoload/Constants.gd"

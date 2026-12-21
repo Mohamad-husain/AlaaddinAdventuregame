@@ -15,7 +15,7 @@ The source packages did not include creator or license records for the final ill
 - **Godot Engine 4.7.2 Standard** — MIT License (https://godotengine.org)
 - **NobodyWho GDExtension v13.0.0** — EUPL-1.2 (see `addons/nobodywho/LICENSE`) (https://github.com/nobodywho-ooo/nobodywho)
 - **Qwen2.5-1.5B-Instruct GGUF (Q4_K_M)** — Apache-2.0 License (https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)
-- **Cairo Font** (`assets/fonts/Cairo-Regular.ttf`) — SIL Open Font License via Google Fonts (https://github.com/google/fonts/tree/main/ofl/cairo)
+- **Skranji Bold** (`assets/fonts/Skranji-Bold.ttf`) — SIL Open Font License via Google Fonts (https://github.com/google/fonts/tree/main/ofl/skranji)
 
 ## Optional local voice service dependencies (`backend/`, installed locally, not shipped in Git)
 

@@ -68,7 +68,7 @@ TECHNOLOGY & THIRD-PARTY RESOURCES
 • Engine: Godot Engine 4.7.2 Standard (GL Compatibility Renderer) — MIT License
 • Local LLM Plugin: NobodyWho GDExtension v13.0.0 (llama.cpp + godot-rust) — MIT License
 • Language Model: Qwen2.5 Instruct GGUF (Q4_K_M) via Hugging Face — Apache-2.0 License
-• Typography: Cairo Font (Arabic & Latin) via Google Fonts — SIL Open Font License (OFL)
+• Typography: Skranji Bold via Google Fonts — SIL Open Font License (OFL)
 • Original Sprites, Portraits, Arenas, TileSet & Audio: Procedurally generated for this project (CC0)"
 horizontal_alignment = 1
 autowrap_mode = 2

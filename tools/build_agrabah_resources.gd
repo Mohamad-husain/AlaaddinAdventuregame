@@ -1,6 +1,6 @@
 extends SceneTree
 ## Builds the shared 32x32 TileSet (with collision shapes & custom data layers)
-## and the Arabian Fantasy UI Theme (with Arabic/Latin Cairo font).
+## and the Arabian Fantasy UI Theme (with Skranji font).
 
 func _init() -> void:
 	_build_tileset()
@@ -108,7 +108,7 @@ func _build_tileset() -> void:
 
 func _build_theme() -> void:
 	var theme := Theme.new()
-	var font: Font = load("res://assets/fonts/Cairo-Regular.ttf")
+	var font: Font = load("res://assets/fonts/Skranji-Bold.tres")
 	if font != null:
 		theme.default_font = font
 	theme.default_font_size = 18
