@@ -58,6 +58,8 @@ def mac_min_text(mins: dict) -> str:
     def fmt(v: str) -> str:
         major, _, minor = str(v).partition(".")
         return f"macOS {major}" if minor in ("", "0") else f"macOS {major}.{minor}"
+    if fmt(mins["arm64"]) == fmt(mins["x86_64"]):
+        return f"{fmt(mins['arm64'])} or later, on Apple silicon or Intel"
     return f"{fmt(mins['arm64'])} or later on Apple silicon, {fmt(mins['x86_64'])} or later on Intel"
 
 

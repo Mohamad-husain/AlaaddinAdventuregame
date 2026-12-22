@@ -30,7 +30,7 @@ NobodyWho), Arabic and English, read-aloud and the Offline FAQ work as in v1.0.0
 | File | Download size | SHA-256 |
 |---|---|---|
 | `Aladdin_Battle_of_Agrabah_Windows_x64.zip` | 204,068,392 bytes (204 MB) | `50efa8e1fbba5b5b8f52149e8b4f9fca478d722b8e0fa1533b3ddb4ec0152a2c` |
-| `Aladdin_Battle_of_Agrabah_macOS.zip` | pending | pending (macOS CI build not yet validated) |
+| `Aladdin_Battle_of_Agrabah_macOS.zip` | 296,831,702 bytes (297 MB) | `1ee9f5d8349afaff9f2bb55280df7ebeab883cb56059fd1e448aea5e92346240` |
 <!-- release-assets:end -->
 
 The ZIP is the complete game. On first launch it additionally downloads, once and automatically:
@@ -43,7 +43,7 @@ space in total; 8 GB of RAM is recommended.
 `AladdinBattleOfAgrabah.exe`. If *Windows protected your PC* (SmartScreen) appears, choose
 *More info* → *Run anyway* (the game is not code-signed).
 
-**macOS (Apple silicon or Intel):** double-click the ZIP, then open
+**macOS 14 or later (Apple silicon or Intel):** double-click the ZIP, then open
 `Aladdin Battle of Agrabah.app`. It is ad-hoc signed and not notarized, so macOS asks for
 confirmation once: on macOS 15 and later open it, then *System Settings → Privacy & Security →
 Open Anyway*; on macOS 14 and earlier Control-click the app → *Open*. When you first press MIC,
@@ -57,6 +57,8 @@ Security → Microphone*.
 
 - The first launch needs internet for the model downloads; until they finish the Genie answers
   from its Offline FAQ and the MIC button stays unavailable. Typing always works.
+- macOS 14 or later is now required (v1.0.0 ran on macOS 11+ / 10.13+): the bundled speech
+  libraries need it.
 - The Windows ZIP is about twice as large as v1.0.0 because it contains the speech runtime.
 - Whisper sometimes misspells Arabic names; you can edit the text before sending.
 - The builds are not code-signed or notarized (student project).
