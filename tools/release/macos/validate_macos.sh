@@ -44,9 +44,13 @@ WAVS="$WAV/en_q.wav"; [ -f "$WAV/ar_q.wav" ] && WAVS="$WAVS,$WAV/ar_q.wav"
 smoke() {  # name, timeout, extra args...
   local name=$1 to=$2; shift 2
   local t0=$SECONDS
+  local svclog="$DATA/voice/voice-service.log" before=0
+  [ -f "$svclog" ] && before=$(wc -l < "$svclog")  # the service appends to one log across launches
   perl -e 'alarm shift; exec @ARGV' "$to" "$EXE" "$@" > "$LOGS/$name.log" 2>&1; local rc=$?  # macOS has no timeout(1)
   echo "   $name: exit $rc after $((SECONDS - t0)) s"; grep -E "SMOKE_(VOICE|QWEN|AI|TEST)_(READY|OK|TEXT|RESULT)|SMOKE_TEST_RESULT|SMOKE_VOICE_TEXT" "$LOGS/$name.log" | sed 's/^/     /'
-  [ -f "$DATA/voice/voice-service.log" ] && cp "$DATA/voice/voice-service.log" "$LOGS/$name.voice-service.log"
+  if [ -f "$svclog" ]; then  # keep only the lines this run wrote (whole file if it was rotated)
+    if [ "$(wc -l < "$svclog")" -ge "$before" ]; then tail -n +$((before + 1)) "$svclog"; else cat "$svclog"; fi > "$LOGS/$name.voice-service.log"
+  fi
   if [ $rc -ne 0 ]; then  # show where it stopped (exit 142 = killed by the time limit)
     echo "   --- last game lines ($name)"; grep -E "SMOKE_|ERROR|error" "$LOGS/$name.log" | tail -12 | sed 's/^/     /'
     echo "   --- last voice service lines ($name)"; tail -15 "$LOGS/$name.voice-service.log" 2>/dev/null | sed 's/^/     /'
@@ -95,7 +99,7 @@ c = socket.create_connection(('127.0.0.1', s.getsockname()[1]), timeout=3); c.cl
   else
     pass "no external connection attempts while offline (game + voice service)"
   fi
-  check "offline run used the installed models (no download started)" bash -c "! grep -q 'downloading Whisper model' '$LOGS/offline.voice-service.log'"
+  check "offline run used the installed models (no download started)" bash -c "test -s '$LOGS/offline.voice-service.log' && grep -q 'voice service ready' '$LOGS/offline.voice-service.log' && ! grep -q 'downloading Whisper model' '$LOGS/offline.voice-service.log'"
   sudo pfctl -d >/dev/null 2>&1
   check "no voice process left after the offline run" no_leftovers
 else
