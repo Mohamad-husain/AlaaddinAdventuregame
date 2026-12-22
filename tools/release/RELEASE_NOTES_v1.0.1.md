@@ -29,7 +29,7 @@ NobodyWho), Arabic and English, read-aloud and the Offline FAQ work as in v1.0.0
 <!-- release-assets:start -->
 | File | Download size | SHA-256 |
 |---|---|---|
-| `Aladdin_Battle_of_Agrabah_Windows_x64.zip` | 204,067,991 bytes (204 MB) | `e4e8831aa89966fe8bd62c0ab1165679e0cfc1092776cafe0bcd4efcdc207e48` |
+| `Aladdin_Battle_of_Agrabah_Windows_x64.zip` | 204,068,392 bytes (204 MB) | `50efa8e1fbba5b5b8f52149e8b4f9fca478d722b8e0fa1533b3ddb4ec0152a2c` |
 | `Aladdin_Battle_of_Agrabah_macOS.zip` | pending | pending (macOS CI build not yet validated) |
 <!-- release-assets:end -->
 

@@ -46,6 +46,11 @@ smoke() {  # name, timeout, extra args...
   local t0=$SECONDS
   perl -e 'alarm shift; exec @ARGV' "$to" "$EXE" "$@" > "$LOGS/$name.log" 2>&1; local rc=$?  # macOS has no timeout(1)
   echo "   $name: exit $rc after $((SECONDS - t0)) s"; grep -E "SMOKE_(VOICE|QWEN|AI|TEST)_(READY|OK|TEXT|RESULT)|SMOKE_TEST_RESULT|SMOKE_VOICE_TEXT" "$LOGS/$name.log" | sed 's/^/     /'
+  [ -f "$DATA/voice/voice-service.log" ] && cp "$DATA/voice/voice-service.log" "$LOGS/$name.voice-service.log"
+  if [ $rc -ne 0 ]; then  # show where it stopped (exit 142 = killed by the time limit)
+    echo "   --- last game lines ($name)"; grep -E "SMOKE_|ERROR|error" "$LOGS/$name.log" | tail -12 | sed 's/^/     /'
+    echo "   --- last voice service lines ($name)"; tail -15 "$LOGS/$name.voice-service.log" 2>/dev/null | sed 's/^/     /'
+  fi
   return $rc
 }
 
@@ -61,12 +66,36 @@ check "no voice process left after quitting" no_leftovers
 
 echo "== offline relaunch (network blocked with pf)"
 if sudo -n true 2>/dev/null; then
-  echo "block drop out quick inet all
-block drop out quick inet6 all
-pass out quick on lo0 all" > "$W/pf.conf"
-  sudo pfctl -E -f "$W/pf.conf" >/dev/null 2>&1
-  if curl -s -m 5 https://huggingface.co >/dev/null; then fail "network is still reachable; offline check not valid"; fi
+  # pf "quick" rules stop at the first match. The previous rule order dropped loopback too, which
+  # cut the game off from its own voice service on 127.0.0.1 (a real offline Mac keeps loopback).
+  # "set skip on lo0" leaves loopback unfiltered; every other interface is blocked both ways.
+  printf '%s\n' "set skip on lo0" "block drop quick inet all" "block drop quick inet6 all" > "$W/pf.conf"
+  sudo pfctl -E -f "$W/pf.conf" 2>&1 | grep -v "ALTQ" | sed 's/^/   pf: /'
+  if curl -s -m 5 https://huggingface.co >/dev/null || curl -s -m 5 https://github.com >/dev/null; then
+    fail "external network is still reachable; offline check not valid"
+  else
+    pass "external network blocked (huggingface.co, github.com unreachable)"
+  fi
+  check "loopback (127.0.0.1) still works under the offline rules" python3 -c "
+import socket
+s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1)
+c = socket.create_connection(('127.0.0.1', s.getsockname()[1]), timeout=3); c.close()"
+  # Record any non-loopback socket the game or the voice service opens while offline.
+  : > "$LOGS/offline_connections.log"
+  ( while [ ! -f "$W/stop_watch" ]; do
+      lsof -nP -i 2>/dev/null | awk 'NR > 1 && tolower($1) ~ /^(genie|aladdin)/' \
+        | grep -vE '127\.0\.0\.1|\[::1\]|localhost|\*:\*|\(LISTEN\)' >> "$LOGS/offline_connections.log"
+      sleep 1
+    done ) &
+  WATCH=$!
   if smoke offline 600 --headless -- --smoke-test-voice="$WAVS" --smoke-full; then pass "offline relaunch: AI + voice work without internet"; else fail "offline relaunch"; fi
+  touch "$W/stop_watch"; wait "$WATCH" 2>/dev/null
+  if [ -s "$LOGS/offline_connections.log" ]; then
+    fail "no external connection attempts while offline"; sort -u "$LOGS/offline_connections.log" | head -10 | sed 's/^/     /'
+  else
+    pass "no external connection attempts while offline (game + voice service)"
+  fi
+  check "offline run used the installed models (no download started)" bash -c "! grep -q 'downloading Whisper model' '$LOGS/offline.voice-service.log'"
   sudo pfctl -d >/dev/null 2>&1
   check "no voice process left after the offline run" no_leftovers
 else

@@ -15,6 +15,15 @@ name: macOS release build
 on:
   push:
     branches: [automatic-voice-runtime]
+    # Changes that cannot alter the package do not rebuild it (and do not cancel a running build);
+    # a validation-only change is checked by macos-validate.yml against the existing package.
+    paths-ignore:
+      - site/**
+      - "**/*.md"
+      - tools/release/macos/validate_macos.sh
+      - tools/release/update_site_release.py
+      - .github/workflows/macos-validate.yml
+      - .github/workflows/macos-release.yml
   workflow_dispatch:
 
 permissions:
