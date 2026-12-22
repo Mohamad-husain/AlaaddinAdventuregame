@@ -46,7 +46,7 @@ space in total; 8 GB of RAM is recommended.
 **macOS 14 or later (Apple silicon or Intel):** double-click the ZIP, then open
 `Aladdin Battle of Agrabah.app`. It is ad-hoc signed and not notarized, so macOS asks for
 confirmation once: on macOS 15 and later open it, then *System Settings → Privacy & Security →
-Open Anyway*; on macOS 14 and earlier Control-click the app → *Open*. When you first press MIC,
+Open Anyway*; on macOS 14 Control-click the app → *Open*. When you first press MIC,
 choose *Allow* for the microphone.
 
 Microphone access can be changed later in Windows *Settings → Privacy & security → Microphone*
