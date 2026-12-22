@@ -150,6 +150,7 @@ class ClientWatcher:
         self._fired = False
         self._stop = threading.Event()
         self._parent: int | None = None
+        self._start_ppid: int | None = None
         self._thread = threading.Thread(target=self._run, name="client-watcher", daemon=True)
 
     def start(self) -> None:
@@ -171,6 +172,7 @@ class ClientWatcher:
             self._clients[pid] = handle
             if parent:
                 self._parent = pid
+                self._start_ppid = os.getppid() if sys.platform != "win32" else None
         return True
 
     def remove(self, pid: int) -> int:
@@ -199,8 +201,10 @@ class ClientWatcher:
                 gone = [pid for pid, h in self._clients.items() if not _alive(pid, h)]
                 for pid in gone:
                     _close(self._clients.pop(pid))
-                # POSIX: the game that started us is our parent; if we were re-parented, it died.
-                if self._parent is not None and sys.platform != "win32" and os.getppid() != self._parent:
+                # POSIX: if we were re-parented (to launchd/init), the process that started us died.
+                # Compared with the parent we had at start, so a wrapper process between the game
+                # and the service cannot make us stop early; kill(0) above still watches the game.
+                if self._parent is not None and self._start_ppid is not None and os.getppid() != self._start_ppid:
                     self._clients.pop(self._parent, None)
                     self._parent = None
                 empty = not self._clients

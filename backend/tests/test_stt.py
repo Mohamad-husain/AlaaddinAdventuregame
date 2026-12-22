@@ -15,6 +15,7 @@ import math
 import os
 import struct
 import sys
+import time
 import wave
 from pathlib import Path
 
@@ -347,6 +348,9 @@ def test_download_progress_is_reported(fake_whisper):
     store.gate = threading.Event()
     t.prepare_async()
     assert _wait_state(t, ("downloading",)) == "downloading"
+    end = time.monotonic() + 5  # the fake download reports its bytes just after the state changes
+    while t.status().get("downloaded_bytes") != 1234 and time.monotonic() < end:
+        time.sleep(0.01)
     s = t.status()
     assert s["downloaded_bytes"] == 1234 and s["total_bytes"] == stt.KNOWN_SIZES["small"]
     assert "speed_bps" in s and "eta_sec" in s

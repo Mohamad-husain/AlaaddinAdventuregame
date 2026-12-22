@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash  # -eo pipefail: a failing command before "| tee" still fails the step
+
 concurrency:
   group: macos-release-${{ github.ref }}
   cancel-in-progress: true
@@ -61,9 +65,9 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/testenv"
           "$RUNNER_TEMP/testenv/bin/pip" install --disable-pip-version-check -q -r tools/release/voice/requirements-runtime.txt pytest httpx
-          "$RUNNER_TEMP/testenv/bin/python" -m pytest backend -q
+          "$RUNNER_TEMP/testenv/bin/python" -m pytest backend -q -rfE --tb=short 2>&1 | tee -a "$RUNNER_TEMP/diag.log"
       - name: Build the voice runtime (PyInstaller, one-directory)
-        run: python3 tools/release/voice/build_voice_runtime.py --python "$(command -v python3)"
+        run: python3 tools/release/voice/build_voice_runtime.py --python "$(command -v python3)" 2>&1 | tee -a "$RUNNER_TEMP/diag.log"
       - name: Check architectures and minimum macOS of every binary
         run: |
           cd build/voice-runtime/dist/genie-voice
@@ -96,7 +100,7 @@ jobs:
           "$RT" --download-model --data-dir "$RUNNER_TEMP/voicedata"
           ARGS=(--self-test --data-dir "$RUNNER_TEMP/voicedata" --self-test-wav "$RUNNER_TEMP/wav/en_q.wav")
           [ -f "$RUNNER_TEMP/wav/ar_q.wav" ] && ARGS+=(--self-test-wav "$RUNNER_TEMP/wav/ar_q.wav")
-          "$RT" "${ARGS[@]}" | tee "$RUNNER_TEMP/selftest.json"
+          "$RT" "${ARGS[@]}" | tee "$RUNNER_TEMP/selftest.json" | tee -a "$RUNNER_TEMP/diag.log"
           grep -q '"ok": true' "$RUNNER_TEMP/selftest.json"
           grep -qi 'aladdin' "$RUNNER_TEMP/selftest.json"
       - name: Pack the runtime (tar keeps permissions and symlinks)
@@ -106,6 +110,13 @@ jobs:
           name: voice-runtime-${{ matrix.arch }}
           path: voice-runtime-${{ matrix.arch }}.tgz
           retention-days: 14
+      - name: Report the failure as annotations (job logs need sign-in; annotations do not)
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/diag.log"; [ -f "$f" ] || exit 0
+          logs="${{ runner.temp }}/logs"; [ -d "$logs" ] && grep -rhE "FAIL|ERROR|Traceback|Error:|SMOKE_TEST_RESULT|SMOKE_VOICE_TEXT" "$logs" | tail -10 >> "$f" || true
+          grep -E "FAILED|ERROR|Error|error:|assert|Traceback|FAIL|No such|not found|denied" "$f" | tail -14 | cut -c1-900 | while IFS= read -r l; do echo "::error title=diagnostic::$l"; done
+          tail -n 8 "$f" | cut -c1-900 | while IFS= read -r l; do echo "::error title=log tail::$l"; done
 
   package:
     needs: voice-runtime
@@ -151,14 +162,14 @@ jobs:
         run: |
           mkdir -p exports/macos
           "$GODOT" --headless --path . --import > import.log 2>&1 || true
-          "$GODOT" --headless --path . --export-release "macOS" "exports/macos/Aladdin_Battle_of_Agrabah.zip"
+          "$GODOT" --headless --path . --export-release "macOS" "exports/macos/Aladdin_Battle_of_Agrabah.zip" 2>&1 | tee -a "$RUNNER_TEMP/diag.log"
       - name: Assemble, sign and verify the release ZIP
         run: |
           python3 tools/release/macos/package_macos.py --project . --version "$VERSION" \
             --godot-zip exports/macos/Aladdin_Battle_of_Agrabah.zip \
             --runtime-arm64 rt/arm64/genie-voice --licenses-arm64 rt/arm64/genie-voice-LICENSES \
             --runtime-x86_64 rt/x86_64/genie-voice --licenses-x86_64 rt/x86_64/genie-voice-LICENSES \
-            --out dist
+            --out dist 2>&1 | tee -a "$RUNNER_TEMP/diag.log"
           cd dist && shasum -a 256 Aladdin_Battle_of_Agrabah_macOS.zip | tee Aladdin_Battle_of_Agrabah_macOS.zip.sha256 && ls -l
       - uses: actions/upload-artifact@v4
         with:
@@ -168,6 +179,13 @@ jobs:
             dist/Aladdin_Battle_of_Agrabah_macOS.zip.sha256
             dist/macos-release-info.json
           retention-days: 30
+      - name: Report the failure as annotations (job logs need sign-in; annotations do not)
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/diag.log"; [ -f "$f" ] || exit 0
+          logs="${{ runner.temp }}/logs"; [ -d "$logs" ] && grep -rhE "FAIL|ERROR|Traceback|Error:|SMOKE_TEST_RESULT|SMOKE_VOICE_TEXT" "$logs" | tail -10 >> "$f" || true
+          grep -E "FAILED|ERROR|Error|error:|assert|Traceback|FAIL|No such|not found|denied" "$f" | tail -14 | cut -c1-900 | while IFS= read -r l; do echo "::error title=diagnostic::$l"; done
+          tail -n 8 "$f" | cut -c1-900 | while IFS= read -r l; do echo "::error title=log tail::$l"; done
 
   validate:
     needs: package
@@ -202,10 +220,17 @@ jobs:
             afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/ar.aiff" "$RUNNER_TEMP/wav/ar_q.wav"
           fi
       - name: Validate the package on ${{ matrix.arch }}
-        run: bash tools/release/macos/validate_macos.sh pkg/Aladdin_Battle_of_Agrabah_macOS.zip "$RUNNER_TEMP/wav" "$RUNNER_TEMP/logs/${{ matrix.arch }}"
+        run: bash tools/release/macos/validate_macos.sh pkg/Aladdin_Battle_of_Agrabah_macOS.zip "$RUNNER_TEMP/wav" "$RUNNER_TEMP/logs/${{ matrix.arch }}" 2>&1 | tee -a "$RUNNER_TEMP/diag.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: validation-logs-${{ matrix.arch }}
           path: ${{ runner.temp }}/logs
           retention-days: 30
+      - name: Report the failure as annotations (job logs need sign-in; annotations do not)
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/diag.log"; [ -f "$f" ] || exit 0
+          logs="${{ runner.temp }}/logs"; [ -d "$logs" ] && grep -rhE "FAIL|ERROR|Traceback|Error:|SMOKE_TEST_RESULT|SMOKE_VOICE_TEXT" "$logs" | tail -10 >> "$f" || true
+          grep -E "FAILED|ERROR|Error|error:|assert|Traceback|FAIL|No such|not found|denied" "$f" | tail -14 | cut -c1-900 | while IFS= read -r l; do echo "::error title=diagnostic::$l"; done
+          tail -n 8 "$f" | cut -c1-900 | while IFS= read -r l; do echo "::error title=log tail::$l"; done

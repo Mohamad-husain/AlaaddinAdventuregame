@@ -197,6 +197,37 @@ def test_service_lifecycle_with_real_processes(tmp_path):
                 p.kill()
 
 
+_GAME_THAT_STARTS_THE_SERVICE = (
+    "import os, subprocess, sys, time\n"
+    "subprocess.Popen(sys.argv[1:] + ['--parent-pid', str(os.getpid())], cwd=os.path.dirname(sys.argv[2]))\n"
+    "time.sleep(120)\n"
+)
+
+
+def test_service_stops_when_the_game_that_started_it_is_killed(tmp_path):
+    # Same process tree as the real game: the game launches the service, so the service is its
+    # child (on macOS it is re-parented to launchd when the game dies).
+    game = subprocess.Popen([sys.executable, "-c", _GAME_THAT_STARTS_THE_SERVICE, sys.executable,
+                             str(BACKEND / "main.py"), "--data-dir", str(tmp_path), "--port", "0",
+                             "--instance-id", "inst-child"])
+    try:
+        reg = _registry(tmp_path, "inst-child")
+        assert _get(reg["port"], "/health")[0] == 200
+        time.sleep(1.5)  # several watcher ticks: a live parent must not stop the service
+        assert _get(reg["port"], "/health")[0] == 200
+        game.kill()
+        game.wait()
+        end = time.monotonic() + 20
+        while (tmp_path / lifecycle.REGISTRY_NAME).exists() and time.monotonic() < end:
+            time.sleep(0.2)
+        assert not (tmp_path / lifecycle.REGISTRY_NAME).exists(), "the service kept running after the game was killed"
+        with pytest.raises(OSError):
+            _get(reg["port"], "/health")
+    finally:
+        if game.poll() is None:
+            game.kill()
+
+
 def test_service_stops_when_its_only_game_detaches(tmp_path):
     game = _sleeper()
     svc = _start(tmp_path, game.pid, "inst-detach")
