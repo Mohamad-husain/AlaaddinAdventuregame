@@ -2,7 +2,7 @@ extends Node
 ## Shared game constants, balance defaults, palette colors, enumerations, and resolution presets.
 
 const GAME_TITLE: String = "Aladdin: Battle of Agrabah"
-const GAME_VERSION: String = "1.0.0"
+const GAME_VERSION: String = "1.0.1"
 
 # Gameplay Balance & Match Defaults
 const DEFAULT_HEALTH: float = 100.0

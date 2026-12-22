@@ -105,34 +105,37 @@
           <div><h3 id="dl-win">Windows</h3><p class="dl-card__sub">Windows 10 and 11, 64-bit</p></div>
         </div>
         <ul class="dl-card__meta" aria-label="Windows download details">
-          <li><span>Version</span>1.0.0</li>
-          <li><span>Size</span>103 MB</li>
+          <li><span>Version</span><span data-rel="win-version">1.0.1</span></li>
+          <li><span>Download</span><span data-rel="win-size">204 MB</span></li>
           <li><span>Architecture</span>x64</li>
         </ul>
-        <a class="btn btn--gold btn--block btn--lg" data-asset="Aladdin_Battle_of_Agrabah_Windows_x64.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.0/Aladdin_Battle_of_Agrabah_Windows_x64.zip"><svg aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
-        <p class="dl-card__note">Unzip the folder and run <strong>AladdinBattleOfAgrabah.exe</strong>. No installer needed.</p>
+        <a class="btn btn--gold btn--block btn--lg" data-asset="Aladdin_Battle_of_Agrabah_Windows_x64.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.1/Aladdin_Battle_of_Agrabah_Windows_x64.zip"><svg aria-hidden="true"><use href="#i-download"/></svg>Download for Windows</a>
+        <p class="dl-card__note">Unzip the folder and run <strong>AladdinBattleOfAgrabah.exe</strong>. No installer, no Python, nothing else to set up.</p>
       </article>
 
       <article class="dl-card reveal" aria-labelledby="dl-mac">
         <div class="dl-card__top">
           <div class="dl-card__icon" aria-hidden="true"><svg><use href="#i-apple"/></svg></div>
-          <div><h3 id="dl-mac">macOS</h3><p class="dl-card__sub">Apple silicon and Intel</p></div>
+          <div><h3 id="dl-mac">macOS</h3><p class="dl-card__sub">macOS 14 or later, Apple silicon and Intel</p></div>
         </div>
         <ul class="dl-card__meta" aria-label="macOS download details">
-          <li><span>Version</span>1.0.0</li>
-          <li><span>Size</span>153 MB</li>
+          <li><span>Version</span><span data-rel="mac-version">1.0.1</span></li>
+          <li><span>Download</span><span data-rel="mac-size">297 MB</span></li>
           <li><span>Architecture</span>Universal</li>
         </ul>
-        <a class="btn btn--gold btn--block btn--lg" data-asset="Aladdin_Battle_of_Agrabah_macOS.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.0/Aladdin_Battle_of_Agrabah_macOS.zip"><svg aria-hidden="true"><use href="#i-download"/></svg>Download for macOS</a>
-        <p class="dl-card__note">Unzip and open <strong>Aladdin Battle of Agrabah.app</strong>. The first launch needs one extra confirmation; see the install guide below.</p>
+        <a class="btn btn--gold btn--block btn--lg" data-asset="Aladdin_Battle_of_Agrabah_macOS.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.1/Aladdin_Battle_of_Agrabah_macOS.zip"><svg aria-hidden="true"><use href="#i-download"/></svg>Download for macOS</a>
+        <p class="dl-card__note">Unzip and open <strong>Aladdin Battle of Agrabah.app</strong>, native on Apple silicon and Intel. The first launch needs one extra confirmation; see the install guide below.</p>
       </article>
     </div>
 
+    <p class="dl-sizes reveal">The download above is the whole game. On first launch it also downloads its AI models once, by itself, in the background: <strong>486 MB</strong> for speech recognition, then <strong>1.12 GB</strong> for the Genie AI.</p>
+
     <ul class="perks reveal" aria-label="Good to know">
       <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Free to play.</strong> No account, no ads, no API key.</span></li>
-      <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Genie AI on first launch.</strong> Its 1.12 GB model downloads automatically. Keep playing while it does.</span></li>
-      <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Offline after setup.</strong> Once the model is ready, everything runs on your computer.</span></li>
-      <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Voice is optional.</strong> Typing always works; voice input has its own setup.</span></li>
+      <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Automatic AI setup.</strong> The required AI and speech recognition models download automatically in the background.</span></li>
+      <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Offline after setup.</strong> Play, chat and use voice recognition locally after the initial downloads.</span></li>
+      <li><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>Built-in voice support.</strong> Speak directly to the Genie or type your questions. Voice recognition is prepared automatically on your first launch.</span></li>
+      <li class="perks__wide"><svg aria-hidden="true"><use href="#i-check"/></svg><span><strong>No additional software installation required.</strong> Everything the game needs is in the download.</span></li>
     </ul>
 
     <div class="faq reveal">
@@ -144,7 +147,8 @@
             <ol class="steps">
               <li>Download the ZIP, right-click it and choose <strong>Extract All</strong>.</li>
               <li>Open the extracted folder and run <code>AladdinBattleOfAgrabah.exe</code>.</li>
-              <li>If Windows SmartScreen appears, choose <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+              <li>If Windows SmartScreen appears, choose <strong>More info</strong>, then <strong>Run anyway</strong>. The game is not code-signed.</li>
+              <li>Start playing. Voice recognition and the Genie AI set themselves up in the background; the Genie screen shows their progress.</li>
             </ol>
           </div>
           <div>
@@ -152,9 +156,10 @@
             <ol class="steps">
               <li>Download the ZIP and double-click it to extract the app.</li>
               <li>Optionally move <code>Aladdin Battle of Agrabah.app</code> to Applications, then open it.</li>
-              <li>macOS 15 and later: if the app is blocked, open <strong>System Settings, Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong>. macOS 14 and earlier: Control-click the app and choose <strong>Open</strong>.</li>
+              <li>macOS 15 and later: if the app is blocked, open <strong>System Settings, Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong>. macOS 14: Control-click the app and choose <strong>Open</strong>.</li>
+              <li>Start playing. Voice recognition and the Genie AI set themselves up in the background. The first time you press <strong>MIC</strong>, macOS asks for microphone access: choose <strong>Allow</strong>.</li>
             </ol>
-            <p class="faq__fine">The macOS version is not notarized by Apple, which is why macOS asks for this confirmation. It has not yet been tested on a physical Mac, so please report any problem on <a href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/issues">GitHub</a>.</p>
+            <p class="faq__fine">The macOS version is not notarized by Apple, which is why macOS asks for this confirmation once. It was tested automatically on Apple silicon and Intel Macs in GitHub Actions (virtual machines); please report any problem on <a href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/issues">GitHub</a>.</p>
           </div>
         </div>
       </details>
@@ -163,21 +168,24 @@
         <div class="faq__body">
           <dl class="reqs">
             <dt>Windows</dt><dd>Windows 10 or 11, 64-bit</dd>
-            <dt>macOS</dt><dd>macOS 11 or later on Apple silicon, macOS 10.13 or later on Intel</dd>
+            <dt>macOS</dt><dd data-rel="mac-min">macOS 14 or later, on Apple silicon or Intel</dd>
             <dt>Graphics</dt><dd>OpenGL 3.3 compatible</dd>
-            <dt>Genie AI</dt><dd>About 1.2 GB of free disk space and 8 GB of RAM. Internet is needed once, to download the model.</dd>
+            <dt>Disk and memory</dt><dd>About 2.5 GB of free disk space (the game plus its AI models) and 8 GB of RAM recommended</dd>
+            <dt>Internet</dt><dd>Needed once, on first launch, to download the speech recognition model (486 MB) and the Genie AI model (1.12 GB). Afterwards the game works offline.</dd>
+            <dt>Microphone</dt><dd>Optional, for speaking to the Genie. Typing always works.</dd>
           </dl>
         </div>
       </details>
       <details>
-        <summary>Optional voice input<svg aria-hidden="true"><use href="#i-chev"/></svg></summary>
+        <summary>Voice input<svg aria-hidden="true"><use href="#i-chev"/></svg></summary>
         <div class="faq__body">
-          <p>Talk to the Genie instead of typing. Speech is transcribed privately on your computer.</p>
+          <p>Talk to the Genie instead of typing. Your speech is turned into text on your own computer and never uploaded. Voice support is built into the game: there is nothing to install.</p>
           <ol class="steps">
-            <li>Install <a href="https://www.python.org/downloads/">Python</a> 3.9 to 3.13.</li>
-            <li>Start the game with <code>Play_With_Voice.bat</code> on Windows or <code>Start with Voice.command</code> on macOS, both included in the download.</li>
-            <li>The first start sets up voice support, which downloads about 0.7 GB once. Hold <strong>MIC</strong> in the Genie screen and ask your question.</li>
+            <li>On the first launch the game prepares voice recognition by itself. The Genie screen shows <strong>Preparing voice recognition...</strong>, then <strong>Downloading voice model...</strong> (486 MB, once), then <strong>Voice ready.</strong></li>
+            <li>In the Genie screen, press <strong>MIC</strong>, ask your question in English or Arabic, and press <strong>MIC</strong> again.</li>
+            <li>Check the words in the text box, then press <strong>SEND</strong>. The microphone only turns on after you press MIC.</li>
           </ol>
+          <p class="faq__fine">Microphone access: on Windows, allow it in <strong>Settings, Privacy &amp; security, Microphone</strong> (including <strong>Let desktop apps access your microphone</strong>). On macOS, choose <strong>Allow</strong> when asked, or turn the game on later in <strong>System Settings, Privacy &amp; Security, Microphone</strong>.</p>
         </div>
       </details>
       <details id="verify">
@@ -185,10 +193,10 @@
         <div class="faq__body">
           <p>Compare the SHA-256 checksum of your download with the value below.</p>
           <div class="hashes">
-            <div class="hashrow"><span class="hashrow__os">Windows</span><code>bd2cee8b3f233971df4178b328d82ec43aae551d3c499501cf1b867f881893c9</code><button class="copy-btn" type="button" data-copy="bd2cee8b3f233971df4178b328d82ec43aae551d3c499501cf1b867f881893c9" aria-label="Copy the Windows checksum">Copy</button></div>
-            <div class="hashrow"><span class="hashrow__os">macOS</span><code>c3af01a15fe51806c09e3b3ffb256a96593ca408114cf4c56ffe0914ad031e54</code><button class="copy-btn" type="button" data-copy="c3af01a15fe51806c09e3b3ffb256a96593ca408114cf4c56ffe0914ad031e54" aria-label="Copy the macOS checksum">Copy</button></div>
+            <div class="hashrow"><span class="hashrow__os">Windows</span><code data-rel="win-sha">50efa8e1fbba5b5b8f52149e8b4f9fca478d722b8e0fa1533b3ddb4ec0152a2c</code><button class="copy-btn" type="button" data-rel="win-sha-copy" data-copy="50efa8e1fbba5b5b8f52149e8b4f9fca478d722b8e0fa1533b3ddb4ec0152a2c" aria-label="Copy the Windows checksum">Copy</button></div>
+            <div class="hashrow"><span class="hashrow__os">macOS</span><code data-rel="mac-sha">1ee9f5d8349afaff9f2bb55280df7ebeab883cb56059fd1e448aea5e92346240</code><button class="copy-btn" type="button" data-rel="mac-sha-copy" data-copy="1ee9f5d8349afaff9f2bb55280df7ebeab883cb56059fd1e448aea5e92346240" aria-label="Copy the macOS checksum">Copy</button></div>
           </div>
-          <p class="faq__fine">Windows PowerShell: <code>Get-FileHash .\Aladdin_Battle_of_Agrabah_Windows_x64.zip</code><br>macOS Terminal: <code>shasum -a 256 Aladdin_Battle_of_Agrabah_macOS.zip</code><br>All checksums: <a data-asset="SHA256SUMS.txt" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.0/SHA256SUMS.txt">SHA256SUMS.txt</a></p>
+          <p class="faq__fine">Windows PowerShell: <code>Get-FileHash .\Aladdin_Battle_of_Agrabah_Windows_x64.zip</code><br>macOS Terminal: <code>shasum -a 256 Aladdin_Battle_of_Agrabah_macOS.zip</code><br>All checksums: <a data-asset="SHA256SUMS.txt" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.1/SHA256SUMS.txt">SHA256SUMS.txt</a></p>
         </div>
       </details>
       <details>
@@ -202,7 +210,11 @@
             <dt>macOS says the app cannot be opened</dt>
             <dd>Use <strong>Open Anyway</strong> in System Settings, Privacy &amp; Security, as described in the installation guide.</dd>
             <dt>The MIC button is unavailable</dt>
-            <dd>Voice input is optional. Start the game with the voice launcher described above; typing works either way.</dd>
+            <dd>It turns on when the Genie screen says <strong>Voice ready.</strong> On the first launch, wait for the voice model to finish downloading. Typing works meanwhile.</dd>
+            <dt>Voice setup failed</dt>
+            <dd>The voice model needs internet once. The game retries by itself; you can also press <strong>RETRY VOICE SETUP</strong> in the Genie screen. Downloads resume where they stopped.</dd>
+            <dt>Microphone permission required</dt>
+            <dd>Allow the game to use the microphone: Windows <strong>Settings, Privacy &amp; security, Microphone</strong>; macOS <strong>System Settings, Privacy &amp; Security, Microphone</strong>. Then press MIC again.</dd>
             <dt>The game does not start or the screen stays black</dt>
             <dd>Update your graphics driver. The game needs OpenGL 3.3 support.</dd>
           </dl>
@@ -249,7 +261,7 @@
       <article class="feature reveal">
         <div class="feature__icon" aria-hidden="true"><svg><use href="#i-lamp"/></svg></div>
         <h3>Your Genie guide</h3>
-        <p>Ask about controls, fighters or rules in English or Arabic. Type your question, or speak it with optional voice input.</p>
+        <p>Ask about controls, fighters or rules in English or Arabic. Type your question or just say it: voice recognition is built in.</p>
       </article>
     </div>
 
@@ -324,8 +336,8 @@
           <li><strong>Local Qwen2.5 language model</strong>, run inside the game by NobodyWho.</li>
           <li><strong>English and Arabic</strong>, answered in the language you ask in.</li>
           <li><strong>Game-specific answers</strong> built on the game's own data. Rules and controls come straight from the verified guide.</li>
-          <li><strong>Optional voice</strong>: speak your question and hear the answer read aloud.</li>
-          <li><strong>Works offline</strong> after a one-time model download. No account and no API key.</li>
+          <li><strong>Built-in voice</strong>: speak your question and Whisper turns it into text on your computer; answers can be read aloud.</li>
+          <li><strong>Sets itself up</strong>: the speech and AI models download automatically on first launch, then everything works offline. No account and no API key.</li>
         </ul>
       </article>
       <article class="ai-card reveal">
@@ -453,9 +465,9 @@
       </article>
       <article class="challenge reveal">
         <span class="challenge__num" aria-hidden="true">04</span>
-        <h3 class="challenge__title">Optional offline voice input</h3>
-        <div class="challenge__part challenge__problem"><span class="challenge__label">Challenge</span><p>Speech recognition needs extra software that many players don't have installed.</p></div>
-        <div class="challenge__part challenge__solution"><span class="challenge__label">Solution</span><p>Voice is an optional add-on that runs privately on your computer. Without it, the Genie works by typing and explains how to turn voice on.</p></div>
+        <h3 class="challenge__title">Offline voice input with zero setup</h3>
+        <div class="challenge__part challenge__problem"><span class="challenge__label">Challenge</span><p>Speech recognition normally needs Python, extra packages and a large model that players don't have installed.</p></div>
+        <div class="challenge__part challenge__solution"><span class="challenge__label">Solution</span><p>The game ships its own self-contained voice service and starts it automatically. The speech model downloads once in the background, is checksum-verified and then works offline.</p></div>
       </article>
       <article class="challenge reveal">
         <span class="challenge__num" aria-hidden="true">05</span>
@@ -481,8 +493,8 @@
       <div>
         <h4>Play</h4>
         <ul>
-          <li><a data-asset="Aladdin_Battle_of_Agrabah_Windows_x64.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.0/Aladdin_Battle_of_Agrabah_Windows_x64.zip">Download for Windows</a></li>
-          <li><a data-asset="Aladdin_Battle_of_Agrabah_macOS.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.0/Aladdin_Battle_of_Agrabah_macOS.zip">Download for macOS</a></li>
+          <li><a data-asset="Aladdin_Battle_of_Agrabah_Windows_x64.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.1/Aladdin_Battle_of_Agrabah_Windows_x64.zip">Download for Windows</a></li>
+          <li><a data-asset="Aladdin_Battle_of_Agrabah_macOS.zip" href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.1/Aladdin_Battle_of_Agrabah_macOS.zip">Download for macOS</a></li>
           <li><a href="#verify" data-open="verify">Verify your download</a></li>
           <li><a href="https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases">All releases</a></li>
         </ul>

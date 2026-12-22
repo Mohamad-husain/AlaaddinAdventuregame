@@ -50,6 +50,10 @@ var allow_insecure_loopback := false
 var space_probe: Callable
 var connect_timeout_sec := 20.0
 var stall_timeout_sec := 30.0
+## Optional check before an automatic (not player-started) download: VoiceRuntime sets it so
+## the Genie model waits while the smaller voice model downloads (one big download at a time).
+var download_gate: Callable
+var _gate_waiting := false
 
 var _model_path := ""
 var _model_origin := "" # custom | distribution | project | user
@@ -202,7 +206,7 @@ func check_models() -> void:
 	_model_path = ""
 	_set_state("missing")
 	if auto_download and not paused_by_user:
-		start_download(false)
+		_auto_start()
 
 
 ## Starts (or resumes) the download. Returns {ok, error}. Safe to call repeatedly: a second
@@ -216,6 +220,7 @@ func start_download(manual: bool = true) -> Dictionary:
 		paused_by_user = false
 		_retry_count = 0
 		_save_settings()
+	_gate_waiting = false
 	var target := get_download_target()
 	if not _acquire_lock(target):
 		_set_state("failed", {"error": "download_in_progress_elsewhere"})
@@ -259,10 +264,28 @@ func get_partial_bytes() -> int:
 # Polling
 # ---------------------------------------------------------------------------
 
+## An automatic start: waits (state stays missing/failed, "waiting_for" set) while the gate is closed.
+func _auto_start() -> void:
+	if not _gate_open():
+		_gate_waiting = true
+		_set_state(state, {"waiting_for": "voice_model"})
+		return
+	_gate_waiting = false
+	start_download(false)
+
+
+func _gate_open() -> bool:
+	return not download_gate.is_valid() or bool(download_gate.call())
+
+
 func _process(_delta: float) -> void:
+	if _gate_waiting and _gate_open():
+		_gate_waiting = false
+		if state in ["missing", "failed"] and not paused_by_user:
+			start_download(false)
 	if _retry_at_ms > 0 and Time.get_ticks_msec() >= _retry_at_ms:
 		_retry_at_ms = 0
-		start_download(false)
+		_auto_start()
 	if _downloader == null:
 		return
 	var s := _downloader.snapshot()

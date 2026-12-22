@@ -10,8 +10,9 @@ Genie screen ─► AIService ─► local model (NobodyWho + Qwen2.5-1.5B-Instr
 
 There is no cloud AI provider, no account, no API key and no `.env` file. Questions, answers and
 microphone audio never leave the PC. The only network traffic is the download of public files:
-the GGUF model (by the game), the NobodyWho engine DLL, the voice packages and the Whisper speech
-model (by `Run_Game.bat` / the voice service), each from a pinned official source.
+the GGUF model and the Whisper speech model (both by the game; in the released game the voice
+packages are bundled), and, from source, the NobodyWho engine DLL and the voice packages (by
+`Run_Game.bat`), each from a pinned official source.
 
 This guide is only about the Genie chat assistant. The **Player VS AI** combat opponent needs no
 setup: it is an offline state machine (`scripts/controllers/BotController.gd`) that never uses the
@@ -24,7 +25,7 @@ model. Design: [ROLE4_AI_INTEGRATION.md](ROLE4_AI_INTEGRATION.md).
 | Qwen2.5-1.5B-Instruct Q4_K_M GGUF | 1,117,320,736 B (1.12 GB) | Hugging Face `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, revision `a615a81…`; SHA-256 `6a1a2eb6…4e9407e` | `models/` (running from the project) or `user://models/` (exported build) | Apache-2.0 |
 | NobodyWho v13.0.0 Windows DLL | 143,583,232 B | GitHub release `nobodywho-godot-v13.0.0`; SHA-256 `19e56978…c2ba6c` | `addons/nobodywho/` | EUPL-1.2 |
 | Voice packages (faster-whisper, CTranslate2, FastAPI, …) | ≈ 200 MB installed | PyPI | `backend/.venv/` | MIT / BSD / Apache-2.0 |
-| Whisper `small` (faster-whisper) | 486,212,372 B | Hugging Face `Systran/faster-whisper-small`, revision `536b066…` | Hugging Face cache (`%USERPROFILE%\.cache\huggingface\hub`) | MIT |
+| Whisper `small` (faster-whisper) | 486,212,372 B | Hugging Face `Systran/faster-whisper-small`, revision `536b066…` | released game: `user://voice/models/`; from source: Hugging Face cache (`%USERPROFILE%\.cache\huggingface\hub`) | MIT |
 | Godot 4.7.2 portable (only if not installed and you agree) | ≈ 70 MB zip | GitHub `godotengine/godot-builds`, SHA-512 pinned | `.tools/godot/` | MIT |
 
 None of these are committed to Git (`.gitignore`), and the model is excluded from exports.
@@ -85,8 +86,37 @@ install. Arabic replies need an Arabic Windows voice (Settings → Time & langua
 one the toggle explains that no matching voice exists.
 
 **Speech-to-text** (MIC button) uses the local voice service in `backend/` (FastAPI +
-faster-whisper, listening on `127.0.0.1` only). `Run_Game.bat` prepares and starts it while the game
-runs:
+faster-whisper, listening on `127.0.0.1` only).
+
+### Released game (v1.0.1 and later): automatic
+
+The ZIP contains a self-contained build of the service (`voice/genie-voice/` on Windows,
+`Contents/Resources/voice/<arm64|x86_64>/genie-voice/` inside the macOS app; PyInstaller one-dir,
+pinned versions, built by `tools/release/voice/build_voice_runtime.py`). No Python is involved.
+`autoload/VoiceRuntime.gd`:
+
+- starts it hidden at game start (`--data-dir user://voice --parent-pid <game>`); it binds
+  `127.0.0.1` on a port the OS picks, so port conflicts cannot happen;
+- verifies it: the service writes `user://voice/voice-service.json` (service, version, instance,
+  pid, port, per-launch session key); every request except `/health` needs that key, and the Host
+  header must be loopback. A file lock allows one service per user: a second game window attaches
+  to the running one instead of starting another;
+- downloads the speech model in the background before the Genie model
+  (`user://voice/models/faster-whisper-small-536b0662742c/`, 486,212,372 bytes, pinned revision,
+  every file SHA-256-checked, `.part` files resume, retries after 3/10/30/60 s, disk-space check);
+- restarts the service if it dies, retries failed setups automatically (20 s, 1, 3, 10 min) and
+  offers **RETRY VOICE SETUP**;
+- stops it when the game closes. The service also exits by itself when no game process is left.
+
+Status line: *Preparing voice recognition...*, *Downloading voice model... 37% (180 MB of 486 MB)*,
+*Voice ready.*, *Microphone permission required.*, *Voice setup failed* + **RETRY VOICE SETUP**.
+The MIC button is enabled only at *Voice ready.*; the microphone opens only when it is pressed.
+Log: `user://voice/voice-service.log` (metadata only, no audio or text). `--no-voice` turns the
+runtime off. Developers can point the editor at a build with `ALADDIN_VOICE_RUNTIME=<exe>`.
+
+### From source: `Run_Game.bat`
+
+`Run_Game.bat` prepares and starts the Python service while the game runs:
 
 - finds Python 3.9–3.13 (`py` launcher or `python`), creates `backend\.venv`, and installs
   `backend/requirements.txt` only if a package import fails;
@@ -132,7 +162,9 @@ Opt-in real Whisper test: `GENIE_STT_REAL=1` (uses the cached model offline).
 | *Local AI engine not installed* | Run `Run_Game.bat` or `setup.bat` (installs the NobodyWho DLL). Restart the game. |
 | Download keeps stopping on a slow network | It resumes automatically; or copy the model into `models/` (see Offline distribution). |
 | Model in `models/` but the Genie still uses the FAQ | The file failed size/SHA-256 verification; delete it (or let the game re-download). |
-| *Voice input: off* | Install Python 3.12 (`winget install Python.Python.3.12`) and start with `Run_Game.bat`. |
+| *Voice setup failed* (released game) | Needs internet once for the 486 MB speech model; press **RETRY VOICE SETUP**. Log: `user://voice/voice-service.log`. |
+| *Microphone permission required.* | Windows: Settings → Privacy & security → Microphone (also *Let desktop apps access your microphone*). macOS: System Settings → Privacy & Security → Microphone. |
+| *Voice input: off* (from source) | Install Python 3.12 (`winget install Python.Python.3.12`) and start with `Run_Game.bat`. |
 | *Voice input: downloading speech model* | First use only (≈ 486 MB); MIC works when it finishes. |
 | Voice service log | `backend\.runtime\voice-service.log` (metadata only, no audio or text). |
 | Launcher cannot find Godot | Pass `-GodotExecutable "C:\…\Godot_v4.7.2-stable_win64.exe"` to `Run_Game.bat`, or set `ALADDIN_GODOT`. |

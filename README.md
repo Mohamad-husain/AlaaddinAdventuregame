@@ -9,7 +9,10 @@ model download), and a built-in offline FAQ.
 **Play without Godot:** download the exported game for **Windows (x64)** or **macOS (Universal)**
 from [GitHub Releases](https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases) or the
 [game website](https://mohamad-husain.github.io/AlaaddinAdventuregame/). Extract the ZIP and run it;
-see the README inside for details. How the builds and the website are produced is described in
+see the README inside for details. Since **v1.0.1** the release is fully self-contained: voice
+recognition is built in (a bundled native voice service), and the speech and Genie models download
+automatically in the background on the first launch. Players need no Python, terminal, launcher
+script or API key. How the builds and the website are produced is described in
 [docs/RELEASE.md](docs/RELEASE.md).
 
 **Quick start from source (Windows):** download the repository ZIP, extract it, then double-click **`Run_Game.bat`**. The first launch automatically downloads Godot and the local AI engine if needed, imports the artwork, and opens the game. Keep an internet connection for this first setup.
@@ -26,8 +29,8 @@ University project, Group 5 (roles in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW
   projectiles.
 - Pause, rematch, change rival, settings (audio, display, screen shake, key rebinding), saved progress.
 - Genie assistant: fully local LLM (NobodyWho + Qwen) downloaded automatically in the game,
-  offline FAQ fallback, structured and fact-checked answers, cache, rate limiting, optional local
-  voice input/output.
+  offline FAQ fallback, structured and fact-checked answers, cache, rate limiting, built-in local
+  voice input (automatic in the released game) and read-aloud.
 
 ## Game modes
 
@@ -124,7 +127,7 @@ modes, typed or spoken, in English or Arabic (Arabic is shown right-to-left).
 
 The Genie runs **entirely on this computer**. There is no cloud AI, no account and no API key;
 questions, answers and voice recordings never leave the PC. The only network use is the one-time
-download of public files (the model, the voice packages and the speech model).
+download of public, checksum-pinned model files (the Genie model and the speech model).
 
 ```
 question ─► AIService ─► cache ─► local model (NobodyWho + Qwen2.5-1.5B, on this PC) ─► fact check ─► answer
@@ -146,10 +149,15 @@ question ─► AIService ─► cache ─► local model (NobodyWho + Qwen2.5-1
   answers with numbers, names or a language not backed by the facts are replaced with verified data.
 - **Structured responses** `{reply, language, intent, suggested_questions, source, meta}`, a
   64-entry / 10-minute cache, and a rate limit (1 request / 1.5 s, 8 / min).
-- **Voice (optional):** *Read replies aloud* uses the voices installed in Windows (TTS). The **MIC**
-  button records push-to-talk audio and transcribes it with faster-whisper in a small local
-  service (`backend/`, listening on 127.0.0.1 only) that `Run_Game.bat` starts; the text goes into
-  the input box for you to check before sending.
+- **Voice:** *Read replies aloud* uses the voices installed in the OS (TTS). The **MIC** button
+  records push-to-talk audio (only after you press it) and transcribes it with faster-whisper in a
+  small local service (`backend/`, 127.0.0.1 only). In the **released game** that service is a
+  bundled, self-contained native program that `autoload/VoiceRuntime.gd` starts hidden, verifies
+  (registry + per-launch session key), restarts if it crashes and stops when the game closes; it
+  downloads the pinned Whisper `small` model (486 MB, SHA-256-checked, resumable) before the Genie
+  model, then works offline. The status line shows *Preparing voice recognition...*, *Downloading
+  voice model...*, *Voice ready.*, *Microphone permission required.* or a **RETRY VOICE SETUP**
+  button. From source, `Run_Game.bat` starts the Python version of the same service.
 
 **The Genie and the combat opponent are different systems:** the Genie is a chat helper and never
 controls a fighter; the VS AI opponent is the offline state machine described above.
@@ -160,9 +168,10 @@ controls a fighter; the VS AI opponent is the offline state machine described ab
 - **Godot 4.7.2 Standard** (not .NET). If it is not installed, `Run_Game.bat` offers to download
   the official portable build (SHA-512 checked) into the project's `.tools/` folder.
 - For the Genie's local model: about 1.2 GB of free disk space and 8 GB RAM (Vulkan GPU optional).
-- Optional, for voice input: **Python 3.9–3.13** (3.12 recommended) and about 0.7 GB more disk
-  (packages ≈ 200 MB, Whisper `small` model 486,212,372 bytes). Without Python the game and the
-  typed Genie work normally.
+- Voice input **from source** only: **Python 3.9–3.13** (3.12 recommended) and about 0.7 GB more
+  disk (packages ≈ 200 MB, Whisper `small` model 486,212,372 bytes). Without Python the game and
+  the typed Genie work normally. The **released game** needs no Python: its voice runtime is built
+  with `tools/release/voice/build_voice_runtime.py` (PyInstaller, pinned versions).
 
 ## Installation and first launch
 
@@ -262,15 +271,17 @@ Arabic replies; speech-to-text and text-to-speech. Gameplay code is unchanged si
 - The bot crosses the Cave lava and Desert sand pit with running jumps; Easy sometimes falls in
   (on purpose), and the Desert's moving platform is not part of its planning.
 - The local 1.5B model's Arabic can be awkward; the fact check catches wrong facts, not style.
-- The first launch needs an internet connection and ≈ 1.12 GB for the Genie model (≈ 0.7 GB more
-  for voice input); until then the Genie answers from its Offline FAQ.
-- Voice input needs Python 3.9–3.13 on Windows; Arabic names are sometimes misspelled by Whisper
-  (you can edit the text before sending). Read-aloud needs installed Windows voices.
+- The first launch needs an internet connection: 486 MB for the speech model, then 1.12 GB for
+  the Genie model; until then the Genie answers from its Offline FAQ and the MIC is unavailable.
+- Arabic names are sometimes misspelled by Whisper (you can edit the text before sending).
+  Read-aloud needs installed OS voices. Running from source, voice input needs Python 3.9–3.13.
 - The one-click launcher is Windows-only; elsewhere open the project in Godot (the model download
   works there too) and start the voice service by hand.
 - Final artwork provenance/licensing is not recorded (see [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md)).
-- The macOS release (Universal, ad-hoc signed, not notarized) was exported and inspected on Windows
-  but has not been run on a real Mac yet. The export presets exclude `tests/`, `tools/`, `models/`,
+- The macOS v1.0.1 release (Universal, ad-hoc signed, not notarized) is built and validated by
+  `.github/workflows/macos-release.yml` on GitHub's Apple silicon and Intel macOS runners
+  (virtual machines). Gatekeeper's first-launch confirmation and the microphone prompt need a
+  person and were not part of that automated validation. The export presets exclude `tests/`, `tools/`, `models/`,
   `backend/`, `site/` and partial downloads (see [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## Project structure
@@ -290,7 +301,9 @@ resources/       CharacterData, ArenaData, themes, TileSet
 assets/          Art, audio, fonts
 addons/nobodywho/ NobodyWho extension (native library installed by the launcher, not in Git)
 models/          Local GGUF model, downloaded by the game (not in Git)
-backend/         Optional local voice service (faster-whisper, 127.0.0.1 only) and its tests
+autoload/VoiceRuntime.gd  Starts, verifies and stops the bundled voice service (released game)
+backend/         Local voice service (faster-whisper, 127.0.0.1 only), model store, lifecycle, tests
+tools/release/   Release builds: voice runtime (PyInstaller), packaging, macOS CI scripts, READMEs
 Run_Game.bat     One-click launcher (setup.ps1 -Mode Launch); setup.bat prepares without launching
 tests/           Godot test suites and scenes
 docs/            Setup, AI, team and report documents

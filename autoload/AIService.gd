@@ -77,6 +77,10 @@ var _native_tasks: int = 0
 var _shutting_down: bool = false
 const SHUTDOWN_WAIT_SEC := 20.0
 var _voice_status: Dictionary = {"state": "unknown"}
+## Set by VoiceRuntime for the packaged service: requests carry the key, and /health must
+## report this instance id (anything else on that port is not our service).
+var voice_session_key: String = ""
+var voice_instance_id: String = ""
 var _voice_http: AIHttpClient = null
 
 # --- Speech-to-text (transcribed on this PC by the local voice service) ---
@@ -133,6 +137,23 @@ func get_last_error() -> String:
 
 func get_voice_status() -> Dictionary:
 	return _voice_status.duplicate()
+
+
+## Used by VoiceRuntime once it has started (or found) the packaged voice service: where it
+## listens, the per-session key it requires, and the instance id that proves it is ours.
+func configure_voice_service(url: String, session_key: String, instance_id: String) -> bool:
+	if not set_voice_service_url(url):
+		return false
+	voice_session_key = session_key
+	voice_instance_id = instance_id
+	return true
+
+
+## Header list for requests to the voice service (empty when it needs no session key).
+func voice_headers() -> PackedStringArray:
+	if voice_session_key.is_empty():
+		return PackedStringArray()
+	return PackedStringArray(["X-Genie-Session: " + voice_session_key])
 
 
 ## One status for the UI: plugin_missing | checking | verifying | missing | downloading |
@@ -554,7 +575,9 @@ func check_voice_service() -> Dictionary:
 	var status := {"state": "offline", "error": str(r.get("error", ""))}
 	if bool(r.get("ok", false)):
 		var parsed: Variant = JSON.parse_string(str(r.get("body", "")))
-		if parsed is Dictionary and str(parsed.get("status", "")) == "ok" and parsed.get("stt") is Dictionary:
+		if parsed is Dictionary and str(parsed.get("status", "")) == "ok" and parsed.get("stt") is Dictionary \
+				and str(parsed.get("service", "genie-voice")) == "genie-voice" \
+				and (voice_instance_id.is_empty() or str(parsed.get("instance", "")) == voice_instance_id):
 			var stt: Dictionary = parsed["stt"]
 			status = stt.duplicate()
 			status["state"] = str(stt.get("state", "unavailable"))
@@ -589,7 +612,7 @@ func transcribe_speech(wav: PackedByteArray, language: String = "auto") -> Dicti
 		"language": language,
 		"client_request_id": "stt-%d" % token,
 	}
-	var r := await _get_stt_http().request_json(HTTPClient.METHOD_POST, voice_service_url + "/stt", payload, stt_timeout_sec)
+	var r := await _get_stt_http().request_json(HTTPClient.METHOD_POST, voice_service_url + "/stt", payload, stt_timeout_sec, voice_headers())
 	if token != _stt_token or str(r.get("error", "")) == "cancelled":
 		return _stt_fail("cancelled")
 	if not bool(r.get("ok", false)):

@@ -1,0 +1,90 @@
+# Re-validates an already built macOS release package (the "macos-release" artifact of a
+# "macOS release build" run) without rebuilding it: same validation as that workflow's
+# validate job, on Apple silicon and Intel. Used when only the validation script changes.
+# It only reads artifacts and uploads logs: no release, no deployment, no push.
+name: macOS validation (existing package)
+
+on:
+  push:
+    branches: [automatic-voice-runtime]
+    paths:
+      - tools/release/macos/validate_macos.sh
+      - .github/workflows/macos-validate.yml
+  workflow_dispatch:
+    inputs:
+      package_run_id:
+        description: "Run id of the macOS release build whose package is validated"
+        required: false
+
+permissions:
+  contents: read
+  actions: read  # download the artifact of another run in this repository
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: macos-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Run 51153784784 built the package from commit 4024c9c (final game and voice runtime source).
+  PACKAGE_RUN_ID: ${{ inputs.package_run_id || '51153784784' }}
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/release/macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+          path: pkg
+          run-id: ${{ env.PACKAGE_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Verify the checksum and describe the package
+        run: |
+          cd pkg && shasum -a 256 -c Aladdin_Battle_of_Agrabah_macOS.zip.sha256
+          echo "::notice title=package (run $PACKAGE_RUN_ID)::$(stat -f %z Aladdin_Battle_of_Agrabah_macOS.zip) bytes, sha256 $(cut -d' ' -f1 Aladdin_Battle_of_Agrabah_macOS.zip.sha256)"
+          [ -f macos-release-info.json ] && echo "::notice title=macos-release-info.json::$(tr -d '\n' < macos-release-info.json)"
+      - name: Make speech samples
+        run: |
+          mkdir -p "$RUNNER_TEMP/wav"
+          say -o "$RUNNER_TEMP/wav/en.aiff" "What is Aladdin's special ability?"
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/en.aiff" "$RUNNER_TEMP/wav/en_q.wav"
+          AR=$(say -v '?' | awk '/ar_/{print $1; exit}')
+          if [ -n "$AR" ]; then
+            say -v "$AR" -o "$RUNNER_TEMP/wav/ar.aiff" "ما هي القدرة الخاصة لعلاء الدين؟"
+            afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/ar.aiff" "$RUNNER_TEMP/wav/ar_q.wav"
+          fi
+      - name: Validate the package on ${{ matrix.arch }}
+        run: bash tools/release/macos/validate_macos.sh pkg/Aladdin_Battle_of_Agrabah_macOS.zip "$RUNNER_TEMP/wav" "$RUNNER_TEMP/logs/${{ matrix.arch }}" 2>&1 | tee -a "$RUNNER_TEMP/diag.log"
+      - name: Summarize the checks as annotations
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/diag.log"; [ -f "$f" ] || exit 0
+          echo "::notice title=${{ matrix.arch }} result::$(grep -c '^PASS' "$f") passed, $(grep -c '^FAIL' "$f") failed; $(grep '== RESULT' "$f" | tail -1)"
+          grep -E "^FAIL|exit [0-9]+ after" "$f" | head -20 | while IFS= read -r l; do echo "::warning title=${{ matrix.arch }}::$l"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-logs-${{ matrix.arch }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 30
+      - name: Report the failure as annotations (job logs need sign-in; annotations do not)
+        if: failure()
+        run: |
+          f="$RUNNER_TEMP/diag.log"; [ -f "$f" ] || exit 0
+          grep -E "FAIL|ERROR|Error|error:|Traceback|No such|not found|denied|last (game|voice)|     " "$f" | tail -30 | cut -c1-900 | while IFS= read -r l; do echo "::error title=diagnostic::$l"; done

@@ -30,7 +30,19 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
-DIST = ROOT / "dist"
+def newest_dist() -> Path:
+    """dist/v<version>/ with the highest version (release builds since v1.0.1), else dist/."""
+    base = ROOT / "dist"
+    def key(p: Path):
+        try:
+            return tuple(int(x) for x in p.name[1:].split("."))
+        except ValueError:
+            return None
+    found = [p for p in base.glob("v*") if p.is_dir() and key(p) is not None]
+    return max(found, key=key) if found else base
+
+
+DIST = newest_dist()
 HOST = "127.0.0.1"
 RELEASE_ASSETS = (
     "Aladdin_Battle_of_Agrabah_Windows_x64.zip",
@@ -73,7 +85,7 @@ def build_manifest() -> dict:
         if name in listed and listed[name] != digest:
             print(f"  WARNING: {name} does not match SHA256SUMS.txt; rebuild the release.")
         assets[name] = {"url": "downloads/" + name, "size": path.stat().st_size, "sha256": digest}
-    return {"source": "dist/", "assets": assets}
+    return {"source": DIST.relative_to(ROOT).as_posix() + "/", "assets": assets}
 
 
 _manifest_lock = threading.Lock()
