@@ -13,7 +13,7 @@ config_version=5
 config/name="Aladdin: Battle of Agrabah"
 run/main_scene="res://scenes/menus/SplashScreen.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://assets/ui/logos/game_icon.svg"
+config/icon="res://assets/ui/logos/game_icon.png"
 
 [audio]
 
@@ -199,5 +199,6 @@ common/physics_ticks_per_second=60
 [rendering]
 
 textures/canvas_textures/default_texture_filter=1
+textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

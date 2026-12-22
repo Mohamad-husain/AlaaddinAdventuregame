@@ -6,7 +6,13 @@ computer. A **Genie AI assistant** answers questions about the game in English a
 language model that runs **locally on your PC** (no internet, account or API key after the one-time
 model download), and a built-in offline FAQ.
 
-**Quick start (Windows):** download the repository ZIP, extract it, then double-click **`Run_Game.bat`**. The first launch automatically downloads Godot and the local AI engine if needed, imports the artwork, and opens the game. Keep an internet connection for this first setup.
+**Play without Godot:** download the exported game for **Windows (x64)** or **macOS (Universal)**
+from [GitHub Releases](https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases) or the
+[game website](https://mohamad-husain.github.io/AlaaddinAdventuregame/). Extract the ZIP and run it;
+see the README inside for details. How the builds and the website are produced is described in
+[docs/RELEASE.md](docs/RELEASE.md).
+
+**Quick start from source (Windows):** download the repository ZIP, extract it, then double-click **`Run_Game.bat`**. The first launch automatically downloads Godot and the local AI engine if needed, imports the artwork, and opens the game. Keep an internet connection for this first setup.
 
 University project, Group 5 (roles in [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md)).
 
@@ -230,18 +236,19 @@ Latest results (2026-12-16, Windows 11, RTX 3050):
 | BattleTestSuite | 313 checks, 0 failures | automated |
 | BotAITest (VS AI: menu flow, 16 fighter/arena pairs in both modes, input isolation, pause, rounds, rules, reaction time, difficulty, hazards) | 80 passed, 0 failed | automated, real matches, fixed seeds |
 | test_model_provisioning | 63 passed, 0 failed | automated, local HTTP test server, small generated files |
-| test_ai_integration | 163 passed, 0 failed | automated, fake local model + real pipeline |
-| test_genie_ui | 47 passed, 0 failed | automated, headless |
+| test_ai_integration | 189 passed, 0 failed (2026-12-22, adds prompt-leak, timeout-rule, ability-ownership and Arabic-wording regressions) | automated, fake local model + real pipeline |
+| test_genie_ui | 48 passed, 0 failed (2026-12-22, adds instant-answer scrolling) | automated, headless |
 | test_stt | 33 passed, 0 failed, 1 skipped (live clips not supplied) | automated |
 | backend pytest | 53 passed, 6 skipped (opt-in real Whisper) | non-loopback network blocked |
 | backend real Whisper (opt-in, cached model, network blocked) | 2 passed, 4 skipped (no clips) | real model |
-| test_ai_prompt | 23 passed, 0 failed; 12/12 model answers kept | real local model, found and SHA-256-verified by the game |
+| test_ai_prompt | 23 passed, 0 failed (2026-12-22); 9/12 model answers kept, the rest replaced by verified data | real local model, found and SHA-256-verified by the game |
 | `--smoke-test-ai` | PASS | real local model |
 | `Run_Game.bat` | game started, voice service started/reused (port 8001 when 8000 was busy), stopped when the game closed | scripted run on the test PC |
-| Exported Windows build | not run: Godot 4.7.2 export templates are not installed on the test PC | untested (preset and filters reviewed) |
+| Exported Windows build (2026-12-22, release ZIP extracted outside the project) | `--smoke-test` PASS before any model existed; first launch downloaded the 1.12 GB model into `user://models` and SHA-256-verified it; `--smoke-test-ai` PASS with a real local answer; `Play_With_Voice.bat` path started the voice service on 127.0.0.1 and stopped it when the game closed | automated runs of the exported exe |
+| macOS export (2026-12-22) | bundle, Universal arm64+x86_64 binary, both NobodyWho dylibs, ad-hoc signatures and ZIP permissions inspected on Windows | **not run on a Mac** |
 
-Not run: a real first-launch download of the 1.12 GB model (the logic is tested against the local
-server; the existing model file was verified instead), and a launch on a PC without Python or Godot.
+The real first-launch download of the 1.12 GB model was run once, by the exported Windows build
+(2026-12-22). Not run: a launch on a separate clean PC, and any run of the macOS build on a Mac.
 
 **Earlier user-confirmed manual tests (2026-12-03, before the local-only change):** Player VS AI on
 Easy, Medium and Hard; Local Multiplayer; Rematch; Genie answers about modes; caching; English and
@@ -262,9 +269,9 @@ Arabic replies; speech-to-text and text-to-speech. Gameplay code is unchanged si
 - The one-click launcher is Windows-only; elsewhere open the project in Godot (the model download
   works there too) and start the voice service by hand.
 - Final artwork provenance/licensing is not recorded (see [docs/ASSET_CREDITS.md](docs/ASSET_CREDITS.md)).
-- A Windows export has not been built on this branch (no export templates on the test PC). The
-  preset excludes `tests/`, `tools/`, `models/` and partial downloads; `backend/` has a
-  `.gdignore`, so Godot never imports or exports it.
+- The macOS release (Universal, ad-hoc signed, not notarized) was exported and inspected on Windows
+  but has not been run on a real Mac yet. The export presets exclude `tests/`, `tools/`, `models/`,
+  `backend/`, `site/` and partial downloads (see [docs/RELEASE.md](docs/RELEASE.md)).
 
 ## Project structure
 

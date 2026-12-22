@@ -5,6 +5,7 @@
 
 # Generated builds and exports
 /exports/
+/dist/
 /builds/
 /build/
 *.pck
