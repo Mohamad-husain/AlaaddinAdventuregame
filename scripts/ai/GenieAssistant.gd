@@ -35,21 +35,33 @@ var _voice := VoiceService.new()
 
 # Speech-to-text: "idle" -> "recording" (player pressed MIC) -> "transcribing" -> "idle"
 const MIC_LANGS := ["auto", "en", "ar"]
-## Source checkouts start with Run_Game.bat; exported releases ship a different launcher and a
-## README instead of docs/. Rewrites hint text so players are pointed at files they actually have.
+## Source checkouts start the voice service with Run_Game.bat. Exported releases start their
+## bundled voice runtime by themselves (VoiceRuntime), so hints there never mention a launcher.
 static func _launcher_text(text: String) -> String:
 	if not OS.has_feature("template"):
 		return text
-	var launcher := "Start with Voice.command" if OS.get_name() == "macOS" else "Play_With_Voice.bat"
-	return text.replace("Run_Game.bat", launcher).replace("docs/AI_SETUP.md", "README.txt")
+	return text.replace("start the game with Run_Game.bat; see docs/AI_SETUP.md", "it is prepared automatically; see README.txt") \
+		.replace("Start the game with Run_Game.bat (see docs/AI_SETUP.md).", "It starts by itself; if voice setup failed, press RETRY VOICE SETUP.") \
+		.replace("(start with Run_Game.bat)", "(it starts by itself)") \
+		.replace("(Run_Game.bat sets it up)", "(re-extract the game ZIP)") \
+		.replace("docs/AI_SETUP.md", "README.txt")
+
+
+## Where the player allows microphone access on this operating system.
+static func _mic_settings_hint() -> String:
+	if OS.get_name() == "macOS":
+		return "System Settings → Privacy & Security → Microphone"
+	return "Windows Settings → Privacy & security → Microphone (allow desktop apps)"
 
 
 const MIC_ERRORS := {
 	"input_disabled": "Microphone input is disabled in this build.",
 	"no_audio_driver": "No audio device is available for the microphone.",
 	"no_microphone": "No microphone found. Plug one in and try again.",
-	"microphone_error": "Could not open the microphone. Check Windows Settings → Privacy → Microphone.",
-	"no_input": "No sound came from the microphone. Check that it is not muted or blocked.",
+	"microphone_error": "Microphone permission required. Allow this game in {mic_settings}, then try again.",
+	"mic_blocked": "Microphone permission required: no sound reached the game. Allow it in {mic_settings} and check that the microphone is not muted.",
+	"no_input": "No sound came from the microphone. Check that it is not muted or blocked ({mic_settings}).",
+	"voice_not_ready": "Voice recognition is not ready yet.",
 	"too_short": "That was too short — hold on a little longer while speaking.",
 	"silent": "I heard only silence. Check the microphone and speak closer.",
 	"no_speech": "I couldn't make out any words. Please try again.",
@@ -66,6 +78,7 @@ const MIC_ERRORS := {
 }
 var _recorder: SpeechRecorder
 var _mic_state := "idle"
+var _btn_voice_retry: Button = null
 
 const VOICE_POLL_SEC := 3.0
 const START_SUGGESTIONS := [
@@ -110,6 +123,8 @@ func _ready() -> void:
 	_add_bubble("Genie", WELCOME, false)
 	_refresh_controls()
 	_update_local_ai_ui()
+	_setup_voice_retry()
+	VoiceRuntime.status_changed.connect(_on_voice_runtime_status)
 	_update_voice_label(AIService.get_voice_status())
 
 	# Load the local model when entering this screen (never during matches).
@@ -117,7 +132,8 @@ func _ready() -> void:
 		AIService.load_model()
 	elif LocalModelManager.state == "unchecked":
 		LocalModelManager.check_models()
-	_poll_voice()
+	if VoiceRuntime.mode == "off":
+		_poll_voice() # otherwise VoiceRuntime polls the service and reports changes
 	call_deferred("_focus_input")
 
 
@@ -131,7 +147,7 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_voice_poll_left -= delta
-	if _voice_poll_left <= 0.0 and not _voice_poll_running:
+	if VoiceRuntime.mode == "off" and _voice_poll_left <= 0.0 and not _voice_poll_running:
 		_poll_voice()
 	if _mic_state == "recording":
 		_update_mic_ui() # live timer and level meter
@@ -253,11 +269,21 @@ func _on_mic_pressed() -> void:
 			_set_status("Voice input cancelled.", Constants.COLOR_GOLD_BRIGHT)
 
 
+static func _mic_message(code: String) -> String:
+	var text := str(MIC_ERRORS.get(code, "Microphone error: " + code)).replace("{mic_settings}", _mic_settings_hint())
+	return _launcher_text(text)
+
+
 func _start_mic() -> void:
+	if not _voice_runtime_ready():
+		_set_status(str(VoiceRuntime.get_status()["message"]), Constants.COLOR_GOLD_BRIGHT)
+		return
 	_voice.stop() # never record the Genie's own voice
+	# The microphone opens only now, because the player pressed MIC. The operating system may
+	# ask for permission at this moment (macOS); the game never bypasses that prompt.
 	var err := _recorder.start()
 	if not err.is_empty():
-		_set_status(_launcher_text(str(MIC_ERRORS.get(err, "Microphone error: " + err))), Constants.COLOR_CRIMSON)
+		_set_status(_mic_message(err), Constants.COLOR_CRIMSON)
 		return
 	_mic_state = "recording"
 	_update_mic_ui()
@@ -270,7 +296,10 @@ func _finish_mic() -> void:
 	if not bool(rec["ok"]):
 		_mic_state = "idle"
 		_update_mic_ui()
-		_set_status(_launcher_text(str(MIC_ERRORS.get(rec["error"], "Microphone error."))), Constants.COLOR_GOLD_BRIGHT)
+		var code := str(rec["error"])
+		if code in ["silent", "no_input"] and float(rec.get("peak", 1.0)) == 0.0 and float(rec.get("seconds", 0.0)) >= SpeechRecorder.MIN_SECONDS:
+			code = "mic_blocked" # exact digital silence: access denied or the device is muted
+		_set_status(_mic_message(code), Constants.COLOR_GOLD_BRIGHT)
 		return
 	_mic_state = "transcribing"
 	_update_mic_ui()
@@ -281,7 +310,7 @@ func _finish_mic() -> void:
 	_update_mic_ui()
 	if not bool(result["ok"]):
 		if result["error"] != "cancelled":
-			_set_status(_launcher_text(str(MIC_ERRORS.get(result["error"], "Speech recognition failed."))), Constants.COLOR_GOLD_BRIGHT)
+			_set_status(_mic_message(str(result["error"])), Constants.COLOR_GOLD_BRIGHT)
 		return
 	_insert_transcript(str(result["text"]))
 
@@ -326,6 +355,49 @@ func _update_mic_ui() -> void:
 			_set_status("Turning your speech into text (on this PC)...", Constants.COLOR_PURPLE_BRIGHT)
 		_:
 			btn_mic.text = "MIC"
+	_refresh_mic_availability()
+
+
+## MIC is usable once the voice service and its Whisper model are ready (exported builds), and
+## a microphone/audio device exists. Pressing it is the only thing that ever opens the mic.
+func _refresh_mic_availability() -> void:
+	if btn_mic == null or _mic_state != "idle":
+		return
+	var err := SpeechRecorder.availability_error()
+	if not err.is_empty():
+		btn_mic.disabled = true
+		btn_mic.tooltip_text = _mic_message(err)
+	elif not _voice_runtime_ready():
+		btn_mic.disabled = true
+		btn_mic.tooltip_text = str(VoiceRuntime.get_status()["message"])
+	else:
+		btn_mic.disabled = false
+		btn_mic.tooltip_text = "Press to speak to the Genie, press again to finish (max %d s). Esc cancels." % int(SpeechRecorder.MAX_SECONDS)
+
+
+func _voice_runtime_ready() -> bool:
+	return VoiceRuntime.mode != "managed" or VoiceRuntime.is_ready()
+
+
+func _setup_voice_retry() -> void:
+	_btn_voice_retry = Button.new()
+	_btn_voice_retry.name = "BtnVoiceRetry"
+	_btn_voice_retry.text = "RETRY VOICE SETUP"
+	_btn_voice_retry.custom_minimum_size = Vector2(0, 30)
+	_btn_voice_retry.add_theme_font_size_override("font_size", 12)
+	_btn_voice_retry.visible = false
+	_btn_voice_retry.pressed.connect(func():
+		AudioManager.play_click()
+		VoiceRuntime.retry()
+	)
+	voice_status_label.add_sibling(_btn_voice_retry)
+
+
+func _on_voice_runtime_status(_status: Dictionary) -> void:
+	if not is_inside_tree():
+		return
+	_update_voice_label(AIService.get_voice_status())
+	_refresh_mic_availability()
 
 
 func _set_suggestions(questions: Array) -> void:
@@ -620,6 +692,22 @@ func _poll_voice() -> void:
 
 func _update_voice_label(status: Dictionary) -> void:
 	if voice_status_label == null or not is_inside_tree():
+		return
+	if VoiceRuntime.mode == "managed":
+		# Exported builds: the automatic voice setup reports one player-facing status.
+		var vs: Dictionary = VoiceRuntime.get_status()
+		voice_status_label.text = str(vs["message"])
+		var vcolor := Color(0.75, 0.82, 0.95, 1)
+		match str(vs["phase"]):
+			"ready":
+				vcolor = Constants.COLOR_TURQUOISE_BRIGHT
+			"downloading", "waiting":
+				vcolor = Constants.COLOR_GOLD_BRIGHT
+			"error":
+				vcolor = Constants.COLOR_CRIMSON
+		voice_status_label.add_theme_color_override("font_color", vcolor)
+		if _btn_voice_retry != null:
+			_btn_voice_retry.visible = bool(vs["can_retry"])
 		return
 	var st := str(status.get("state", "unknown"))
 	var text := ""

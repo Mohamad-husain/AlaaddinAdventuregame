@@ -6,10 +6,12 @@ model running on this machine). Audio is never written to disk, never logged and
 sent to any external service.
 
 Model files: the multilingual Whisper "small" model (CTranslate2 conversion by Systran,
-MIT licence, ~486 MB). It is looked up in the Hugging Face cache first (or
-GENIE_STT_MODEL_DIR) with network access disabled; only when it is missing is it downloaded
-once, at a pinned repository revision, outside the game repository. faster-whisper itself is
-optional: without it the service still runs and /stt answers 501 "stt_unavailable".
+MIT licence, ~486 MB), pinned to one repository commit. model_store.ModelStore downloads it
+once into the model folder the game passes (--data-dir), resuming interrupted downloads and
+checking every file's SHA-256, and later launches use it offline. When the service runs
+from source, an existing copy in the Hugging Face cache is also used (offline lookup only).
+faster-whisper itself is optional: without it the service still runs and /stt answers 501
+"stt_unavailable".
 """
 
 from __future__ import annotations
@@ -20,12 +22,15 @@ import io
 import logging
 import os
 import re
+import sys
 import threading
 import wave
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+import model_store
 
 log = logging.getLogger("genie.stt")
 
@@ -34,14 +39,12 @@ os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 # Pinned revisions of the CTranslate2 Whisper conversions (Systran/faster-whisper-*).
 # Revisions are commit hashes, so the downloaded files cannot change underneath us.
-PINNED_REVISIONS = {
-    "small": "536b0662742c02347bc0e980a01041f333bce120",
-}
-# Total size of the files faster-whisper downloads for a model (for progress reporting).
-KNOWN_SIZES = {
-    "small": 486_212_372,  # model.bin 483546902 + tokenizer.json 2203239 + vocabulary.txt 459861 + config.json 2370
-}
-REPO_IDS = {"small": "Systran/faster-whisper-small"}
+PINNED_REVISIONS = {key: spec.revision for key, spec in model_store.SPECS.items()}
+KNOWN_SIZES = {key: spec.total_bytes for key, spec in model_store.SPECS.items()}
+REPO_IDS = {key: spec.repo for key, spec in model_store.SPECS.items()}
+# Used when the game passes no model folder (developer runs of main.py).
+DEFAULT_MODEL_ROOT = Path.home() / ".cache" / "aladdin-genie-voice" / "models"
+FROZEN = bool(getattr(sys, "frozen", False))  # running from the packaged voice runtime
 
 SAMPLE_RATE = 16000
 MAX_AUDIO_SEC = 15.0
@@ -110,16 +113,20 @@ def is_available() -> bool:
 class WhisperTranscriber:
     """Finds (or downloads once) the Whisper model, loads it, and serializes transcriptions.
 
-    state: missing | downloading | installed (files on disk, not loaded) | loading | ready | error
+    state: missing | downloading | verifying | installed (files on disk, not loaded) |
+           loading | ready | error
+    error: offline | download_failed | integrity_failed | disk_full | load_failed
     """
 
     name = "faster-whisper"
 
-    def __init__(self) -> None:
+    def __init__(self, model_root: str | os.PathLike | None = None) -> None:
         self.model_name = os.environ.get("GENIE_STT_MODEL", "small").strip() or "small"
         self.device = os.environ.get("GENIE_STT_DEVICE", "cpu").strip() or "cpu"
         self.compute_type = os.environ.get("GENIE_STT_COMPUTE_TYPE", "int8").strip() or "int8"
-        self.download_root = os.environ.get("GENIE_STT_MODEL_DIR") or None
+        root = model_root or os.environ.get("GENIE_STT_MODEL_DIR") or DEFAULT_MODEL_ROOT
+        spec = model_store.SPECS.get(self.model_name)
+        self.store = model_store.ModelStore(root, spec) if spec is not None else None
         self.revision = PINNED_REVISIONS.get(self.model_name)
         self._model = None
         self._model_path: str | None = None
@@ -127,6 +134,7 @@ class WhisperTranscriber:
         self._state_lock = threading.Lock()
         self._state = "missing"
         self._error = ""
+        self._cancel = threading.Event()
         self._prepare_thread: threading.Thread | None = None
         if self.find_local_model():
             self._state = "installed"
@@ -138,12 +146,17 @@ class WhisperTranscriber:
     # --- model files -------------------------------------------------------------
 
     def find_local_model(self) -> str | None:
-        """Path of the cached model files, without any network access; None when missing."""
+        """Path of verified model files on this computer, without network access; None when missing."""
+        if self.store is not None and self.store.is_installed():
+            self._model_path = self.store.path()
+            return self._model_path
+        if FROZEN and self.store is not None:
+            return None  # the packaged game only trusts the files it verified itself
+        # Running from source: reuse a copy already in the Hugging Face cache (offline lookup).
         from faster_whisper.utils import download_model
 
         try:
-            path = download_model(self.model_name, local_files_only=True, cache_dir=self.download_root,
-                                  revision=self.revision)
+            path = download_model(self.model_name, local_files_only=True, revision=self.revision)
         except Exception:  # LocalEntryNotFoundError and friends: not cached
             return None
         if path and (Path(path) / "model.bin").is_file():
@@ -151,20 +164,8 @@ class WhisperTranscriber:
             return path
         return None
 
-    def _cache_repo_dir(self) -> Path | None:
-        repo = REPO_IDS.get(self.model_name)
-        if not repo:
-            return None
-        root = Path(self.download_root) if self.download_root else Path(
-            os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub")
-        return root / ("models--" + repo.replace("/", "--"))
-
     def downloaded_bytes(self) -> int:
-        """Approximate bytes on disk for this model (complete + partial blobs)."""
-        d = self._cache_repo_dir()
-        if d is None or not (d / "blobs").is_dir():
-            return 0
-        return sum(f.stat().st_size for f in (d / "blobs").iterdir() if f.is_file())
+        return self.store.progress.downloaded if self.store is not None else 0
 
     def status(self) -> dict:
         with self._state_lock:
@@ -178,10 +179,10 @@ class WhisperTranscriber:
             "model": self.model_name,
             "loaded": self._model is not None,
             "error": error,
+            "total_bytes": KNOWN_SIZES.get(self.model_name, 0),
         }
-        if state == "downloading":
-            out["downloaded_bytes"] = self.downloaded_bytes()
-            out["total_bytes"] = KNOWN_SIZES.get(self.model_name, 0)
+        if state in ("downloading", "verifying") and self.store is not None:
+            out.update(self.store.progress.snapshot())
         return out
 
     def _set_state(self, state: str, error: str = "") -> None:
@@ -194,28 +195,53 @@ class WhisperTranscriber:
         with self._state_lock:
             if self._prepare_thread is not None and self._prepare_thread.is_alive():
                 return
-            if self._state in ("ready", "loading", "downloading"):
+            if self._state in ("ready", "loading", "downloading", "verifying"):
                 return
+            self._cancel.clear()
             self._prepare_thread = threading.Thread(target=self._prepare, name="whisper-prepare", daemon=True)
             self._prepare_thread.start()
+
+    def cancel(self) -> None:
+        """Stops a download at the next chunk (the partial file is kept for a later resume)."""
+        self._cancel.set()
 
     def _prepare(self) -> None:
         try:
             if not self.find_local_model():
-                from faster_whisper.utils import download_model
-
                 self._set_state("downloading")
-                log.info("downloading Whisper model %s (revision %s)", self.model_name, self.revision or "latest")
-                self._model_path = download_model(self.model_name, cache_dir=self.download_root,
-                                                  revision=self.revision, use_auth_token=False)
+                if self.store is not None:
+                    log.info("downloading Whisper model %s (revision %s)", self.model_name, self.revision)
+                    self._model_path = self._install()
+                else:  # an unpinned model chosen with GENIE_STT_MODEL (developer option)
+                    from faster_whisper.utils import download_model
+
+                    self._model_path = download_model(self.model_name, use_auth_token=False)
             self._set_state("loading")
             self._get_model()
             self._set_state("ready")
-        except Exception as e:  # offline, disk full, corrupt files, ...
-            name = type(e).__name__
+        except model_store.DownloadError as e:
+            log.error("Whisper model not ready: %s (%s)", e.code, e.detail)
+            self._set_state("error" if e.code != "cancelled" else "missing", "" if e.code == "cancelled" else e.code)
+        except Exception as e:  # corrupt files, missing DLLs, out of memory, ...
             code = "download_failed" if self._model_path is None else "load_failed"
-            log.error("Whisper model not ready: %s (%s)", code, name)
+            log.error("Whisper model not ready: %s (%s)", code, type(e).__name__)
             self._set_state("error", code)
+
+    def _install(self) -> str:
+        done = threading.Event()
+
+        def mirror_phase():  # "verifying" while a finished file is hashed
+            while not done.wait(0.2):
+                phase = self.store.progress.phase
+                if phase in ("downloading", "verifying", "waiting_retry"):
+                    self._set_state("verifying" if phase == "verifying" else "downloading")
+
+        watcher = threading.Thread(target=mirror_phase, name="whisper-progress", daemon=True)
+        watcher.start()
+        try:
+            return self.store.install(self._cancel)
+        finally:
+            done.set()
 
     def _get_model(self):
         with self._load_lock:
@@ -266,5 +292,5 @@ class WhisperTranscriber:
         return " ".join(s.text.strip() for s in segments), info
 
 
-def make_transcriber():
-    return WhisperTranscriber() if is_available() else None
+def make_transcriber(model_root=None):
+    return WhisperTranscriber(model_root) if is_available() else None

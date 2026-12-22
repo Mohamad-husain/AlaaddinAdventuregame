@@ -51,6 +51,10 @@ func _ready() -> void:
 	var uargs := OS.get_cmdline_user_args()
 	if "--smoke-test" in uargs or "--smoke-test-ai" in uargs:
 		call_deferred("_run_smoke_test", "--smoke-test-ai" in uargs)
+	else:
+		for a in uargs:
+			if a.begins_with("--smoke-test-voice="):
+				call_deferred("_run_voice_smoke_test", a.substr(19))
 
 
 func _notification(what: int) -> void:
@@ -66,6 +70,7 @@ func quit_game(exit_code: int = 0) -> void:
 		return
 	_quitting = true
 	await AIService.prepare_for_shutdown()
+	await VoiceRuntime.shutdown()
 	get_tree().quit(exit_code)
 
 
@@ -98,6 +103,80 @@ func _run_smoke_test(test_ai: bool) -> void:
 
 	print("SMOKE_TEST_RESULT=", "PASS" if (scenes_ok and ai_ok) else "FAIL")
 	quit_game(0 if (scenes_ok and ai_ok) else 1)
+
+
+## Exported-build check of the automatic voice setup: waits until VoiceRuntime has started the
+## bundled service and prepared the Whisper model (downloading it if needed), then sends the
+## given 16 kHz mono WAV through the same path the MIC button uses after recording.
+## "-- --smoke-test-voice=<wav>[,<wav>...] [--smoke-voice-timeout=900] [--smoke-full]"
+## --smoke-full also runs the automatic Genie model (Qwen) setup like a normal first launch,
+## waits for both models (they download one after the other) and asks the local Genie once.
+func _run_voice_smoke_test(wav_list: String) -> void:
+	var uargs := OS.get_cmdline_user_args()
+	var full := "--smoke-full" in uargs
+	var timeout := 1800.0 if full else 900.0
+	for a in uargs:
+		if a.begins_with("--smoke-voice-timeout="):
+			timeout = float(a.substr(22))
+	var started := Time.get_ticks_msec()
+	var last := ""
+	var last_qwen := ""
+	var voice_ready_at := -1.0
+	var qwen_ready_at := -1.0
+	print("SMOKE_VOICE_START mode=", VoiceRuntime.mode, " runtime=", VoiceRuntime.runtime_path, " full=", full)
+	if full:
+		LocalModelManager.auto_download = true
+		LocalModelManager.paused_by_user = false
+		if LocalModelManager.state in ["unchecked", "missing", "failed", "paused"]:
+			LocalModelManager.check_models()
+	while Time.get_ticks_msec() - started < int(timeout * 1000.0):
+		var t := (Time.get_ticks_msec() - started) / 1000.0
+		var msg := str(VoiceRuntime.get_status()["message"])
+		var key := VoiceRuntime.phase + ("" if VoiceRuntime.phase == "downloading" else msg)
+		if VoiceRuntime.phase == "downloading":
+			key = "dl%d" % int(float(VoiceRuntime.get_status()["progress"]) * 10.0)
+		if key != last:
+			last = key
+			print("SMOKE_VOICE_PHASE t=%.1f phase=%s msg=%s" % [t, VoiceRuntime.phase, msg])
+		if VoiceRuntime.is_ready() and voice_ready_at < 0.0:
+			voice_ready_at = t
+		if full:
+			var qs: Dictionary = LocalModelManager.get_status()
+			var qkey := str(qs.get("state", "")) + str(qs.get("waiting_for", ""))
+			if str(qs.get("state", "")) == "downloading":
+				qkey = "dl%d" % int(10.0 * float(qs.get("downloaded", 0)) / maxf(1.0, float(qs.get("total", 1))))
+			if qkey != last_qwen:
+				last_qwen = qkey
+				print("SMOKE_QWEN_PHASE t=%.1f state=%s waiting_for=%s %s" % [t, qs.get("state"), qs.get("waiting_for", ""), ModelSetupBanner.describe(qs)["line"]])
+			if LocalModelManager.is_ready() and qwen_ready_at < 0.0:
+				qwen_ready_at = t
+		var voice_done: bool = VoiceRuntime.phase in ["ready", "disabled", "unavailable"]
+		var qwen_done: bool = not full or LocalModelManager.is_ready() or (LocalModelManager.state == "failed" and not LocalModelManager.get_status().has("retry_in_sec"))
+		if voice_done and qwen_done:
+			break
+		await get_tree().create_timer(0.5).timeout
+	var st: Dictionary = VoiceRuntime.get_status()
+	print("SMOKE_VOICE_READY=", VoiceRuntime.is_ready(), " t=%.1f" % voice_ready_at, " msg=", st["message"], " owned=", st["owned"])
+	var ok := VoiceRuntime.is_ready()
+	if full:
+		print("SMOKE_QWEN_READY=", LocalModelManager.is_ready(), " t=%.1f" % qwen_ready_at, " state=", LocalModelManager.state, " path=", LocalModelManager.get_model_path())
+		ok = ok and LocalModelManager.is_ready()
+		if ok:
+			var loaded: bool = await AIService.load_model()
+			var resp: String = await AIService.ask_genie("Say hello as Genie in one short sentence.") if loaded else ""
+			print("SMOKE_AI_OK=", loaded and not resp.is_empty(), " resp=", resp.left(120))
+			ok = ok and loaded and not resp.is_empty()
+	for path in wav_list.split(",", false):
+		if not ok:
+			break
+		var wav := FileAccess.get_file_as_bytes(path)
+		var t0 := Time.get_ticks_msec()
+		var r: Dictionary = await AIService.transcribe_speech(wav, "auto")
+		print("SMOKE_VOICE_TEXT file=%s ok=%s lang=%s ms=%d text=%s error=%s" % [path.get_file(), r["ok"], r["language"],
+			Time.get_ticks_msec() - t0, r["text"], r["error"]])
+		ok = ok and bool(r["ok"])
+	print("SMOKE_TEST_RESULT=", "PASS" if ok else "FAIL")
+	quit_game(0 if ok else 1)
 
 
 func _load_catalogs() -> void:

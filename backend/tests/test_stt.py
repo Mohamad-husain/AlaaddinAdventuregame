@@ -182,42 +182,85 @@ def test_clean_text_limits_and_strips():
     assert len(stt.clean_text("a" * 1000)) == stt.MAX_TEXT_CHARS
 
 
-# --- Whisper model provisioning (faked download and load; no network) ---------------
+# --- Whisper model provisioning (faked store, HF cache and load; no network) ----------
 
 class FakeModel:
     def __init__(self, path, **kwargs):
         self.path, self.kwargs = path, kwargs
 
 
+class FakeStore:
+    """Stands in for model_store.ModelStore (its real downloads are tested in test_model_store.py)."""
+
+    def __init__(self, root):
+        import model_store
+
+        self.dir = Path(root) / "faster-whisper-small"
+        self.progress = model_store.Progress(total=stt.KNOWN_SIZES["small"])
+        self.installed = False
+        self.fail_with = None
+        self.install_calls = 0
+        self.gate = None  # threading.Event: hold the download until set
+
+    def is_installed(self):
+        return self.installed
+
+    def path(self):
+        return str(self.dir)
+
+    def install(self, cancel=None):
+        import model_store
+
+        self.install_calls += 1
+        self.progress.phase = "downloading"
+        self.progress.downloaded = 1234
+        if self.gate is not None:
+            while not self.gate.wait(0.01):
+                if cancel is not None and cancel.is_set():
+                    raise model_store.DownloadError("cancelled", False)
+        if self.fail_with:
+            raise model_store.DownloadError(self.fail_with, True)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.installed = True
+        return str(self.dir)
+
+
 @pytest.fixture
 def fake_whisper(monkeypatch, tmp_path):
-    """download_model / WhisperModel stand-ins that record calls and create files in tmp_path."""
+    """HF-cache lookup, model store and WhisperModel stand-ins that record calls."""
     if not stt.is_available():
         pytest.skip("faster-whisper not installed")
     import faster_whisper
     import faster_whisper.utils as fw_utils
 
-    calls = {"local_only": [], "download": [], "fail_download": False, "cached": False}
-    model_dir = tmp_path / "snap"
+    calls = {"local_only": [], "hf_download": [], "hf_cached": False}
+    hf_dir = tmp_path / "hf-snap"
 
     def fake_download_model(name, local_files_only=False, cache_dir=None, revision=None, use_auth_token=None, **kw):
         if local_files_only:
             calls["local_only"].append((name, revision))
-            if calls["cached"]:
-                return str(model_dir)
+            if calls["hf_cached"]:
+                hf_dir.mkdir(parents=True, exist_ok=True)
+                (hf_dir / "model.bin").write_bytes(b"x")
+                return str(hf_dir)
             raise FileNotFoundError("not cached")
-        calls["download"].append((name, revision, use_auth_token))
-        if calls["fail_download"]:
-            raise ConnectionError("offline")
-        model_dir.mkdir(parents=True, exist_ok=True)
-        (model_dir / "model.bin").write_bytes(b"x")
-        calls["cached"] = True
-        return str(model_dir)
+        calls["hf_download"].append(name)
+        raise AssertionError("the pinned model must never be fetched through the Hugging Face client")
+
+    stores = []
+
+    def make_store(root, spec):
+        st = FakeStore(root)
+        stores.append(st)
+        return st
 
     monkeypatch.setattr(fw_utils, "download_model", fake_download_model)
     monkeypatch.setattr(faster_whisper, "WhisperModel", FakeModel)
-    monkeypatch.setenv("GENIE_STT_MODEL_DIR", str(tmp_path / "cache"))
-    return calls, model_dir
+    monkeypatch.setattr(stt.model_store, "ModelStore", make_store)
+    monkeypatch.setattr(stt, "FROZEN", False)
+    calls["stores"] = stores
+    calls["root"] = tmp_path / "models"
+    return calls
 
 
 def _wait_state(t, states, timeout=5.0):
@@ -232,59 +275,97 @@ def _wait_state(t, states, timeout=5.0):
 
 
 def test_missing_model_is_detected_without_network(fake_whisper):
-    calls, _ = fake_whisper
-    t = stt.WhisperTranscriber()
+    calls = fake_whisper
+    t = stt.WhisperTranscriber(calls["root"])
     assert t.status()["state"] == "missing"
-    assert calls["local_only"] == [("small", stt.PINNED_REVISIONS["small"])] and calls["download"] == []
+    assert calls["local_only"] == [("small", stt.PINNED_REVISIONS["small"])]
+    assert calls["stores"][0].install_calls == 0
 
 
-def test_missing_model_downloads_once_at_pinned_revision_then_loads_locally(fake_whisper):
-    calls, model_dir = fake_whisper
-    t = stt.WhisperTranscriber()
+def test_missing_model_downloads_once_into_the_given_folder_then_loads_locally(fake_whisper):
+    calls = fake_whisper
+    t = stt.WhisperTranscriber(calls["root"])
+    store = calls["stores"][0]
+    assert store.dir.parent == calls["root"]
     t.prepare_async()
     t.prepare_async()  # duplicate request while preparing: ignored
     assert _wait_state(t, ("ready", "error")) == "ready"
-    assert calls["download"] == [("small", stt.PINNED_REVISIONS["small"], False)]  # no auth token sent
-    assert isinstance(t._model, FakeModel) and t._model.path == str(model_dir)
+    assert store.install_calls == 1 and calls["hf_download"] == []
+    assert isinstance(t._model, FakeModel) and t._model.path == str(store.dir)
     assert t._model.kwargs["local_files_only"] is True
     t.prepare_async()  # already ready: nothing happens
-    assert len(calls["download"]) == 1
+    assert store.install_calls == 1
 
 
-def test_cached_model_is_reused_without_download(fake_whisper):
-    calls, model_dir = fake_whisper
-    model_dir.mkdir(parents=True)
-    (model_dir / "model.bin").write_bytes(b"x")
-    calls["cached"] = True
-    t = stt.WhisperTranscriber()
+def test_verified_model_in_the_store_is_reused_without_download(fake_whisper, monkeypatch):
+    calls = fake_whisper
+    monkeypatch.setattr(FakeStore, "is_installed", lambda self: True)
+    t = stt.WhisperTranscriber(calls["root"])
+    assert t.status()["state"] == "installed" and calls["local_only"] == []
+    t.prepare_async()
+    assert _wait_state(t, ("ready", "error")) == "ready"
+    assert calls["stores"][0].install_calls == 0
+
+
+def test_source_runs_reuse_a_hugging_face_cache_copy(fake_whisper):
+    calls = fake_whisper
+    calls["hf_cached"] = True
+    t = stt.WhisperTranscriber(calls["root"])
     assert t.status()["state"] == "installed"
     t.prepare_async()
     assert _wait_state(t, ("ready", "error")) == "ready"
-    assert calls["download"] == []
+    assert calls["stores"][0].install_calls == 0
+
+
+def test_packaged_runtime_ignores_the_hugging_face_cache(fake_whisper, monkeypatch):
+    calls = fake_whisper
+    calls["hf_cached"] = True
+    monkeypatch.setattr(stt, "FROZEN", True)
+    t = stt.WhisperTranscriber(calls["root"])
+    assert t.status()["state"] == "missing" and calls["local_only"] == []
 
 
 def test_offline_with_missing_model_reports_error_and_can_retry(fake_whisper):
-    calls, _ = fake_whisper
-    calls["fail_download"] = True
-    t = stt.WhisperTranscriber()
+    calls = fake_whisper
+    t = stt.WhisperTranscriber(calls["root"])
+    store = calls["stores"][0]
+    store.fail_with = "offline"
     t.prepare_async()
     assert _wait_state(t, ("error",)) == "error"
-    assert t.status()["error"] == "download_failed"
-    calls["fail_download"] = False
+    assert t.status()["error"] == "offline"
+    store.fail_with = None
     t.prepare_async()  # e.g. the internet came back
     assert _wait_state(t, ("ready",)) == "ready"
 
 
-def test_download_progress_counts_cache_blobs(fake_whisper, tmp_path):
-    t = stt.WhisperTranscriber()
-    blobs = tmp_path / "cache" / "models--Systran--faster-whisper-small" / "blobs"
-    blobs.mkdir(parents=True)
-    (blobs / "abc.incomplete").write_bytes(b"x" * 1000)
-    (blobs / "def").write_bytes(b"x" * 500)
-    assert t.downloaded_bytes() == 1500
-    t._set_state("downloading")
+def test_download_progress_is_reported(fake_whisper):
+    import threading
+
+    calls = fake_whisper
+    t = stt.WhisperTranscriber(calls["root"])
+    store = calls["stores"][0]
+    store.gate = threading.Event()
+    t.prepare_async()
+    assert _wait_state(t, ("downloading",)) == "downloading"
     s = t.status()
-    assert s["downloaded_bytes"] == 1500 and s["total_bytes"] == stt.KNOWN_SIZES["small"]
+    assert s["downloaded_bytes"] == 1234 and s["total_bytes"] == stt.KNOWN_SIZES["small"]
+    assert "speed_bps" in s and "eta_sec" in s
+    store.gate.set()
+    assert _wait_state(t, ("ready",)) == "ready"
+
+
+def test_cancel_during_download_returns_to_missing(fake_whisper):
+    import threading
+
+    calls = fake_whisper
+    t = stt.WhisperTranscriber(calls["root"])
+    store = calls["stores"][0]
+    store.gate = threading.Event()
+    t.prepare_async()
+    assert _wait_state(t, ("downloading",)) == "downloading"
+    t.cancel()
+    assert _wait_state(t, ("missing",)) == "missing"
+    assert t.status()["error"] == ""
 
 
 # --- real faster-whisper (opt-in) -------------------------------------------------

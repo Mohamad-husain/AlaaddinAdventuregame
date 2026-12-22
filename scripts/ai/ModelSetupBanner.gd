@@ -4,8 +4,11 @@ extends CanvasLayer
 ## checking / verifying / downloading (progress, size, speed, time left) / failed / paused.
 ## It never takes keyboard focus, ignores the mouse outside its own buttons, and stays hidden
 ## during matches and on the Genie screen (which shows the same status in its side panel).
+## It also shows the automatic voice setup (VoiceRuntime) while the voice model downloads or
+## when it failed, with a RETRY VOICE button.
 
 const SHOW_STATES := ["verifying", "downloading", "failed", "paused"]
+const VOICE_SHOW_PHASES := ["downloading", "error"]
 const HIDDEN_SCREENS := ["GAMEPLAY", "GENIE_AI", "SPLASH"]
 
 var _mgr: Node
@@ -16,6 +19,9 @@ var _detail: Label
 var _bar: ProgressBar
 var _btn_action: Button
 var _btn_hide: Button
+var _voice_line: Label
+var _btn_voice_retry: Button
+var _voice: Node
 var _dismissed_state := ""
 var _ready_flash_until := 0
 var _was_setting_up := false
@@ -28,6 +34,14 @@ func _ready() -> void:
 	_build()
 	_mgr.status_changed.connect(_on_status)
 	_on_status(_mgr.get_status())
+	_connect_voice.call_deferred()
+
+
+func _connect_voice() -> void:
+	_voice = get_node_or_null("/root/VoiceRuntime")
+	if _voice != null:
+		_voice.status_changed.connect(func(_s): _on_status(_mgr.get_status()))
+		_on_status(_mgr.get_status())
 
 
 func _process(_delta: float) -> void:
@@ -95,10 +109,26 @@ func _build() -> void:
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_detail)
 
+	_voice_line = Label.new()
+	_voice_line.add_theme_color_override("font_color", Constants.COLOR_TURQUOISE_BRIGHT)
+	_voice_line.add_theme_font_size_override("font_size", 12)
+	_voice_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_voice_line.visible = false
+	v.add_child(_voice_line)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)
+	_btn_voice_retry = _make_button("RETRY VOICE")
+	_btn_voice_retry.tooltip_text = "Retry voice setup"
+	_btn_voice_retry.custom_minimum_size = Vector2(110, 28)
+	_btn_voice_retry.visible = false
+	_btn_voice_retry.pressed.connect(func():
+		if _voice != null:
+			_voice.retry()
+	)
+	row.add_child(_btn_voice_retry)
 	_btn_action = _make_button("CANCEL")
 	_btn_action.pressed.connect(_on_action)
 	row.add_child(_btn_action)
@@ -145,7 +175,18 @@ func _on_status(s: Dictionary) -> void:
 	_bar.visible = float(text["fraction"]) >= 0.0 and st in ["downloading", "verifying", "paused", "failed"]
 	_btn_action.visible = st in ["downloading", "failed", "paused"]
 	_btn_action.text = "CANCEL" if st == "downloading" else ("RESUME" if st == "paused" else "RETRY")
+	var vp := _voice_phase()
+	_voice_line.visible = vp in VOICE_SHOW_PHASES
+	if _voice_line.visible:
+		_voice_line.text = str(_voice.get_status()["message"])
+	_btn_voice_retry.visible = vp == "error"
 	_update_visibility(s)
+
+
+func _voice_phase() -> String:
+	if _voice == null or str(_voice.get("mode")) != "managed":
+		return ""
+	return str(_voice.get("phase"))
 
 
 func _update_visibility(s: Dictionary) -> void:
@@ -154,7 +195,7 @@ func _update_visibility(s: Dictionary) -> void:
 	var sm := get_node_or_null("/root/SceneManager")
 	if sm != null:
 		screen = str(Constants.ScreenId.keys()[int(sm.get("current_screen"))])
-	var want := (st in SHOW_STATES or (st == "ready" and _ready_flash_until > 0))
+	var want := (st in SHOW_STATES or (st == "ready" and _ready_flash_until > 0) or _voice_phase() in VOICE_SHOW_PHASES)
 	_panel.visible = want and _dismissed_state == "" and not HIDDEN_SCREENS.has(screen)
 
 
@@ -190,6 +231,8 @@ static func describe(s: Dictionary) -> Dictionary:
 			var d := "%s of %s kept; it resumes from there." % [format_bytes(partial), format_bytes(total)] if partial > 0 else "Nothing downloaded yet."
 			return {"line": "Download paused. Offline guide available.", "detail": d, "fraction": partial / total if total > 0 else -1.0}
 		"missing":
+			if s.has("waiting_for"):
+				return {"line": "The Genie's AI model downloads next, after the voice model.", "detail": "About %s download, once. Offline guide available." % format_bytes(total), "fraction": -1.0}
 			return {"line": "Local AI model not installed. Offline guide available.", "detail": "About %s download, once." % format_bytes(total), "fraction": -1.0}
 		"failed":
 			var code := str(s.get("error", ""))

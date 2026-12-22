@@ -4,54 +4,86 @@ This covers how the downloadable builds and the landing page are produced and pu
 game ZIPs are **GitHub Release assets**; they are never committed to Git. The landing page lives
 in `site/` and is deployed to GitHub Pages by `.github/workflows/pages.yml`.
 
-## 1. Build the release ZIPs (Windows PC)
+## 1. Build the release ZIPs
+
+Since v1.0.1 both ZIPs contain a self-contained voice runtime (the `backend/` service built with
+PyInstaller), so players need no Python, launcher or terminal. Each platform's runtime must be
+built on that platform: Windows on a Windows PC, macOS on GitHub's macOS runners.
+
+### Windows (Windows PC)
 
 Requirements:
 
 - Godot **4.7.2 Standard** and the official **4.7.2 export templates**
   (`Godot_v4.7.2-stable_export_templates.tpz` from the official `godot-builds` release, installed to
   `%APPDATA%\Godot\export_templates\4.7.2.stable`).
-- NobodyWho **13.0.0** native libraries in `addons/nobodywho/`. `Run_Game.bat`/`setup.ps1` installs
-  the Windows DLL. For macOS also copy `libnobodywho-godot-x86_64-apple-darwin-release.dylib` and
-  `libnobodywho-godot-aarch64-apple-darwin-release.dylib` from the official release ZIP
-  (`nobodywho-godot-nobodywho-godot-v13.0.0.zip`). These libraries are gitignored.
-- Python 3 (any recent version) for the packaging script.
+- The NobodyWho **13.0.0** Windows DLL in `addons/nobodywho/` (`Run_Game.bat`/`setup.ps1` installs it).
+- CPython **3.12** to build the voice runtime (pinned in `tools/release/voice/requirements-*.txt`).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\release\build_release.ps1 `
   -Godot "C:\Program Files\Godot_v4.7.2-stable_win64_console.exe" -Python "C:\path\to\python.exe"
 ```
 
-This exports both presets (`Windows Desktop`, `macOS`) into `exports/` and assembles:
+It builds `build/voice-runtime/dist/genie-voice/` (and runs its `--self-test`), exports the
+`Windows Desktop` preset into `exports/windows/` and writes `dist/v<version>/`:
 
 | File | Contents |
 |---|---|
-| `dist/Aladdin_Battle_of_Agrabah_Windows_x64.zip` | `AladdinBattleOfAgrabah.exe` + `.pck`, NobodyWho DLL, `Play_With_Voice.bat` + `voice/` (launcher and local speech service sources), `README.txt`, `LICENSES/` |
-| `dist/Aladdin_Battle_of_Agrabah_macOS.zip` | Universal `.app` (ad-hoc signed by Godot's built-in signer, both NobodyWho dylibs in `Contents/Frameworks`), `Start with Voice.command` (mode 0755), `voice/service`, `README.txt`, `LICENSES/` |
-| `dist/SHA256SUMS.txt` | SHA-256 of both ZIPs |
+| `Aladdin_Battle_of_Agrabah_Windows_x64.zip` | `AladdinBattleOfAgrabah.exe` + `.pck`, NobodyWho DLL, `voice/genie-voice/` (native voice runtime), `README.txt`, `LICENSES/` (incl. `voice-runtime/`) |
+| `SHA256SUMS.txt` | SHA-256 of the ZIPs in the folder |
 
-Neither ZIP contains the language model, Python environments, `backend/.env`, tests, tools, or caches.
-The model downloads on first launch into the user's data folder (`user://models`).
+### macOS (GitHub Actions)
+
+`.github/workflows/macos-release.yml` runs on a push to `automatic-voice-runtime` or by hand
+(**Actions → macOS release build → Run workflow**). It only produces workflow artifacts; it never
+creates a release or deploys anything.
+
+1. `voice-runtime` (matrix `macos-15` arm64, `macos-15-intel` x86_64): backend tests, native
+   PyInstaller build, architecture and minimum-macOS checks, real transcription of `say` samples.
+2. `package`: Godot 4.7.2 + templates and the NobodyWho dylibs (all checksum-pinned), Universal
+   export, `tools/release/macos/package_macos.py` inserts both runtimes, ad-hoc signs (microphone
+   entitlement), verifies and zips.
+3. `validate` (both architectures): `tools/release/macos/validate_macos.sh` runs the packaged app:
+   first launch with model downloads, voice transcription, offline relaunch, repeated starts,
+   crash recovery.
+
+Download the `macos-release` artifact and add it next to the Windows ZIP:
+
+```powershell
+python -I tools\release\package_release.py --project . --version 1.0.1 `
+  --mac-package <artifact>\Aladdin_Battle_of_Agrabah_macOS.zip --out dist\v1.0.1
+python -I tools\release\update_site_release.py --version 1.0.1 --dist dist\v1.0.1 `
+  --mac-info <artifact>\macos-release-info.json
+```
+
+The second command writes the real sizes, checksums, minimum macOS versions and `v1.0.1` links into
+`site/index.html` and `tools/release/RELEASE_NOTES_v1.0.1.md`.
+
+Neither ZIP contains the models, Python environments, `backend/.env`, tests, tools or caches. On
+first launch the game downloads the speech model (486 MB) into `user://voice/models` and then the
+Genie model (1.12 GB) into `user://models`.
 
 ## 2. Publish the GitHub Release (repository owner or a collaborator with write access)
 
-GitHub release assets may be up to 2 GiB each; both ZIPs are far below that.
+Publish only when **both** ZIPs are built and validated. GitHub release assets may be up to 2 GiB
+each. Leave the previous release (`v1.0.0`) in place.
 
-Web UI: **Releases → Draft a new release → tag `v1.0.0` (target `master`) → title
-"Aladdin: Battle of Agrabah v1.0.0"**. Paste the release notes
-(`tools/release/RELEASE_NOTES_v1.0.0.md`), attach the three files from `dist/`, and publish.
+Web UI: **Releases → Draft a new release → tag `v1.0.1` (target `master`) → title
+"Aladdin: Battle of Agrabah v1.0.1"**. Paste `tools/release/RELEASE_NOTES_v1.0.1.md`, attach the
+three files from `dist/v1.0.1/`, and publish.
 
 Or with the GitHub CLI:
 
 ```powershell
-gh release create v1.0.0 dist\Aladdin_Battle_of_Agrabah_Windows_x64.zip dist\Aladdin_Battle_of_Agrabah_macOS.zip dist\SHA256SUMS.txt `
+gh release create v1.0.1 dist\v1.0.1\Aladdin_Battle_of_Agrabah_Windows_x64.zip dist\v1.0.1\Aladdin_Battle_of_Agrabah_macOS.zip dist\v1.0.1\SHA256SUMS.txt `
   --repo Mohamad-husain/AlaaddinAdventuregame --target master `
-  --title "Aladdin: Battle of Agrabah v1.0.0" --notes-file tools\release\RELEASE_NOTES_v1.0.0.md
+  --title "Aladdin: Battle of Agrabah v1.0.1" --notes-file tools\release\RELEASE_NOTES_v1.0.1.md
 ```
 
 The website's download buttons point to
-`https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.0/<file>`, so the
-tag and file names must match exactly.
+`https://github.com/Mohamad-husain/AlaaddinAdventuregame/releases/download/v1.0.1/<file>`, so the
+tag and file names must match exactly. Deploy the updated site only after the release is published.
 
 ## 3. Enable GitHub Pages (repository owner, once)
 

@@ -1,0 +1,16 @@
+# Exact versions bundled into the packaged voice runtime (genie-voice). These are the
+# versions the voice service and its tests were verified with. Players never install
+# these: tools/release/voice/build_voice_runtime.py packs them with PyInstaller.
+fastapi==0.165.1
+starlette==1.10.0
+uvicorn==0.55.0
+pydantic==2.14.4
+pydantic-core==2.50.5
+numpy==2.5.5
+faster-whisper==1.2.1
+ctranslate2==4.9.1
+onnxruntime==1.32.0
+av==19.0.2
+tokenizers==0.23.3
+huggingface-hub==2.5.0
+certifi

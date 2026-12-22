@@ -16,7 +16,7 @@ var _next_key: int = 0
 var _active: Dictionary = {} # key -> HTTPRequest
 
 
-func request_json(method: int, url: String, payload: Variant = null, timeout_sec: float = 12.0) -> Dictionary:
+func request_json(method: int, url: String, payload: Variant = null, timeout_sec: float = 12.0, extra_headers: PackedStringArray = PackedStringArray()) -> Dictionary:
 	_next_key += 1
 	var key := _next_key
 	var req := HTTPRequest.new()
@@ -28,6 +28,7 @@ func request_json(method: int, url: String, payload: Variant = null, timeout_sec
 		_finish(key, _to_result(result, code, headers, body))
 	)
 	var headers := PackedStringArray(["Content-Type: application/json", "Accept: application/json"])
+	headers.append_array(extra_headers)
 	var body_text := "" if payload == null else JSON.stringify(payload)
 	var err := req.request(url, headers, method, body_text)
 	if err != OK:

@@ -1,0 +1,211 @@
+# Builds and validates the macOS release package natively on GitHub's macOS runners.
+# It only uploads workflow artifacts (the ZIP, its checksum and the test logs): it never
+# creates a GitHub Release, never deploys the website and never pushes anything.
+#
+#   1. voice-runtime  - builds the self-contained voice runtime (PyInstaller) natively on an
+#                       Apple silicon runner (arm64) and an Intel runner (x86_64), runs the
+#                       backend tests, downloads the Whisper model and transcribes real speech.
+#   2. package        - exports the universal Godot app, inserts both runtimes, signs ad hoc,
+#                       verifies the signature and Info.plist, builds the release ZIP.
+#   3. validate       - on Apple silicon AND Intel: extracts the ZIP like Finder does and runs
+#                       a full first launch (both models download automatically), an offline
+#                       relaunch, repeated start/stop, crash cleanup and a windowed launch.
+name: macOS release build
+
+on:
+  push:
+    branches: [automatic-voice-runtime]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: "1.0.1"
+  GODOT_VERSION: "4.7.2"
+  # SHA-512 values from https://github.com/godotengine/godot/releases/download/4.7.2-stable/SHA512-SUMS.txt
+  GODOT_MAC_SHA512: "38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca"
+  GODOT_TPZ_SHA512: "ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079"
+  # Official NobodyWho 13.0.0 macOS libraries (same files as the v1.0.0 release).
+  NOBODYWHO_TAG: "nobodywho-godot-v13.0.0"
+  NOBODYWHO_ARM64_SHA256: "07c7cda64074935b0b0e74fb9b96dfdd67d422e6f5d26b5ecaa0bca0001bf5ae"
+  NOBODYWHO_X86_64_SHA256: "b31275b99a97195c0ec88a30ed1670fb1eaeed8ea9944c44b7bc17ca24ce5321"
+
+jobs:
+  voice-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check the runner is native ${{ matrix.arch }}
+        run: |
+          uname -m; python3 -c "import platform; print(platform.machine())"
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(python3 -c 'import platform; print(platform.machine())')" = "${{ matrix.arch }}"
+      - name: Backend tests (macOS file locks, process watching, downloads)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/testenv"
+          "$RUNNER_TEMP/testenv/bin/pip" install --disable-pip-version-check -q -r tools/release/voice/requirements-runtime.txt pytest httpx
+          "$RUNNER_TEMP/testenv/bin/python" -m pytest backend -q
+      - name: Build the voice runtime (PyInstaller, one-directory)
+        run: python3 tools/release/voice/build_voice_runtime.py --python "$(command -v python3)"
+      - name: Check architectures and minimum macOS of every binary
+        run: |
+          cd build/voice-runtime/dist/genie-voice
+          n=0
+          while IFS= read -r -d '' f; do
+            if file "$f" | grep -q Mach-O; then
+              n=$((n+1))
+              lipo -archs "$f" | grep -qw "${{ matrix.arch }}" || { echo "WRONG ARCH: $f $(lipo -archs "$f")"; exit 1; }
+              otool -arch "${{ matrix.arch }}" -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; b=0} /LC_VERSION_MIN_MACOSX/{v=1} v&&/ version/{print $2; v=0}'
+            fi
+          done < <(find . -type f -print0) | sort -V | uniq -c | tail -5
+          if find . -type f \( -iname '*.exe' -o -iname '*.dll' -o -iname '*.pyd' \) | grep -q .; then echo "Windows files found"; exit 1; fi
+      - name: Make speech samples with the macOS voices
+        run: |
+          mkdir -p "$RUNNER_TEMP/wav"
+          say -v '?' | grep -E 'en_US|ar_' | head -5 || true
+          say -o "$RUNNER_TEMP/wav/en.aiff" "What is Aladdin's special ability?"
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/en.aiff" "$RUNNER_TEMP/wav/en_q.wav"
+          AR=$(say -v '?' | awk '/ar_/{print $1; exit}')
+          if [ -n "$AR" ]; then
+            say -v "$AR" -o "$RUNNER_TEMP/wav/ar.aiff" "ما هي القدرة الخاصة لعلاء الدين؟"
+            afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/ar.aiff" "$RUNNER_TEMP/wav/ar_q.wav"
+          else
+            echo "No Arabic voice on this runner; the Arabic clip is skipped."
+          fi
+          ls -la "$RUNNER_TEMP/wav"
+      - name: Download the Whisper model with the runtime and transcribe real speech
+        run: |
+          RT=build/voice-runtime/dist/genie-voice/genie-voice
+          "$RT" --download-model --data-dir "$RUNNER_TEMP/voicedata"
+          ARGS=(--self-test --data-dir "$RUNNER_TEMP/voicedata" --self-test-wav "$RUNNER_TEMP/wav/en_q.wav")
+          [ -f "$RUNNER_TEMP/wav/ar_q.wav" ] && ARGS+=(--self-test-wav "$RUNNER_TEMP/wav/ar_q.wav")
+          "$RT" "${ARGS[@]}" | tee "$RUNNER_TEMP/selftest.json"
+          grep -q '"ok": true' "$RUNNER_TEMP/selftest.json"
+          grep -qi 'aladdin' "$RUNNER_TEMP/selftest.json"
+      - name: Pack the runtime (tar keeps permissions and symlinks)
+        run: tar -C build/voice-runtime/dist -czf "voice-runtime-${{ matrix.arch }}.tgz" genie-voice genie-voice-LICENSES
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-runtime-${{ matrix.arch }}
+          path: voice-runtime-${{ matrix.arch }}.tgz
+          retention-days: 14
+
+  package:
+    needs: voice-runtime
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: voice-runtime-*
+          path: runtimes
+          merge-multiple: true
+      - name: Unpack both runtimes
+        run: |
+          for a in arm64 x86_64; do mkdir -p "rt/$a"; tar -C "rt/$a" -xzf "runtimes/voice-runtime-$a.tgz"; done
+          ls rt/*/
+      - name: Install Godot ${{ env.GODOT_VERSION }} and its export templates (checksums verified)
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          echo "$GODOT_MAC_SHA512  godot.zip" | shasum -a 512 -c -
+          echo "$GODOT_TPZ_SHA512  templates.tpz" | shasum -a 512 -c -
+          ditto -x -k godot.zip "$RUNNER_TEMP/godot"
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$T" && unzip -q templates.tpz -d "$RUNNER_TEMP/tpl" && cp -R "$RUNNER_TEMP/tpl/templates/." "$T/"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+      - name: Install the NobodyWho macOS libraries (official release, checksums verified)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/nobodywho-ooo/nobodywho/releases/tags/$NOBODYWHO_TAG" \
+                | python3 -c "import json,sys; a=[x['browser_download_url'] for x in json.load(sys.stdin)['assets'] if x['name'].lower().endswith('.zip')]; assert len(a)==1, a; print(a[0])")
+          curl -fsSL -o nobodywho.zip "$url"
+          unzip -q nobodywho.zip -d "$RUNNER_TEMP/nw"
+          for pair in "aarch64:$NOBODYWHO_ARM64_SHA256" "x86_64:$NOBODYWHO_X86_64_SHA256"; do
+            a=${pair%%:*}; sum=${pair#*:}
+            f=$(find "$RUNNER_TEMP/nw" -name "libnobodywho-godot-$a-apple-darwin-release.dylib" | head -1)
+            echo "$sum  $f" | shasum -a 256 -c -
+            cp "$f" addons/nobodywho/
+          done
+      - name: Export the universal macOS app
+        run: |
+          mkdir -p exports/macos
+          "$GODOT" --headless --path . --import > import.log 2>&1 || true
+          "$GODOT" --headless --path . --export-release "macOS" "exports/macos/Aladdin_Battle_of_Agrabah.zip"
+      - name: Assemble, sign and verify the release ZIP
+        run: |
+          python3 tools/release/macos/package_macos.py --project . --version "$VERSION" \
+            --godot-zip exports/macos/Aladdin_Battle_of_Agrabah.zip \
+            --runtime-arm64 rt/arm64/genie-voice --licenses-arm64 rt/arm64/genie-voice-LICENSES \
+            --runtime-x86_64 rt/x86_64/genie-voice --licenses-x86_64 rt/x86_64/genie-voice-LICENSES \
+            --out dist
+          cd dist && shasum -a 256 Aladdin_Battle_of_Agrabah_macOS.zip | tee Aladdin_Battle_of_Agrabah_macOS.zip.sha256 && ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: |
+            dist/Aladdin_Battle_of_Agrabah_macOS.zip
+            dist/Aladdin_Battle_of_Agrabah_macOS.zip.sha256
+            dist/macos-release-info.json
+          retention-days: 30
+
+  validate:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/release/macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+          path: pkg
+      - name: Verify the checksum
+        run: cd pkg && shasum -a 256 -c Aladdin_Battle_of_Agrabah_macOS.zip.sha256
+      - name: Make speech samples
+        run: |
+          mkdir -p "$RUNNER_TEMP/wav"
+          say -o "$RUNNER_TEMP/wav/en.aiff" "What is Aladdin's special ability?"
+          afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/en.aiff" "$RUNNER_TEMP/wav/en_q.wav"
+          AR=$(say -v '?' | awk '/ar_/{print $1; exit}')
+          if [ -n "$AR" ]; then
+            say -v "$AR" -o "$RUNNER_TEMP/wav/ar.aiff" "ما هي القدرة الخاصة لعلاء الدين؟"
+            afconvert -f WAVE -d LEI16@16000 -c 1 "$RUNNER_TEMP/wav/ar.aiff" "$RUNNER_TEMP/wav/ar_q.wav"
+          fi
+      - name: Validate the package on ${{ matrix.arch }}
+        run: bash tools/release/macos/validate_macos.sh pkg/Aladdin_Battle_of_Agrabah_macOS.zip "$RUNNER_TEMP/wav" "$RUNNER_TEMP/logs/${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation-logs-${{ matrix.arch }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 30
