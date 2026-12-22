@@ -270,6 +270,55 @@ func _test_grounding_validation() -> void:
 	var ar := GeniePrompt.analyze("ما هي القدرة الخاصة لعلاء الدين؟", {})
 	_check(not GeniePrompt.validate_reply("Aladdin fires Wind Magic.", ar)["ok"], "English reply to Arabic question rejected")
 	_check(GeniePrompt.validate_reply("أنا الجني! علاء الدين يطلق سحر الرياح ويسبب ٢٢ ضرراً.", ar)["ok"], "Arabic answer with Arabic-Indic digits from facts accepted")
+	_test_demo_regressions()
+
+
+## Regressions found in the recorded AI demo (2026-12-22).
+func _test_demo_regressions() -> void:
+	print("[regressions] prompt leak, timeout rule, ability ownership")
+	# 1) The Arabic prompt carried a persona sentence as a "fact"; the model repeated it.
+	var win_ar := GeniePrompt.analyze("كيف أفوز بالمباراة؟", {})
+	var msg_ar := GeniePrompt.build_user_message("كيف أفوز بالمباراة؟", win_ar)
+	_check(not msg_ar.contains("أنت جني") and not msg_ar.contains("المرشد المرح"), "Arabic prompt has no persona sentence among the facts")
+	var leak := "أنت جني المصباح، المرشد المرح في لعبة «علاء الدين: معركة أغرابة». للفوز بالمباراة، يجب أن تحقق 2 جولات."
+	_check(GeniePrompt.validate_reply(leak, win_ar)["reason"] == "prompt_leak", "Reply that repeats the Arabic persona instruction is rejected")
+	var en_win := GeniePrompt.analyze("How do I win a match?", {})
+	_check(GeniePrompt.validate_reply("You are the Genie of the Lamp, the cheerful guide. Win 2 rounds.", en_win)["reason"] == "prompt_leak", "Reply that repeats the English system prompt is rejected")
+	_check(GeniePrompt.validate_reply("GAME FACTS: win 2 rounds.", en_win)["reason"] == "prompt_leak", "Reply that echoes the GAME FACTS header is rejected")
+	# 2) Match rules are deterministic and must match MatchManager._resolve_timeout_round.
+	_check(win_ar["intent"] == "match_rules" and GeniePrompt.is_verified_intent("match_rules"), "'How do I win?' is a verified rules intent (no model paraphrase)")
+	for lang in ["en", "ar"]:
+		var rules := GameKnowledge.get_verified_answer("match_rules", {}, lang)
+		var higher := rules.contains("higher health wins") if lang == "en" else rules.contains("يفوز صاحب الصحة الأعلى")
+		_check(higher, "[%s] verified rules say higher health wins when time runs out" % lang)
+		_check(not rules.contains("lower health") and not rules.contains("الأقل"), "[%s] verified rules never say lower health wins" % lang)
+		_check(not rules.contains("energy") and not rules.contains("طاقة"), "[%s] 'how do I win' answer stays on the win rules" % lang)
+	_check(GameKnowledge.get_verified_answer("match_rules", {"topics": ["energy"]}, "en").contains("energy"), "Energy questions still get the energy facts")
+	_check(GeniePrompt.validate_reply("If time runs out, the fighter with lower health wins.", en_win)["reason"] == "wrong_rule", "English 'lower health wins' claim rejected")
+	_check(GeniePrompt.validate_reply("إذا انتهى الوقت يفوز صاحب الصحة الأقل.", win_ar)["reason"] == "wrong_rule", "Arabic 'lower health wins' claim rejected")
+	# 3) Ability facts recorded in the demo: Jafar = Shadow Orb (25 dmg, 2.1 s) + Mystic Shield (-45% for 2.4 s).
+	var jafar := GameKnowledge.get_special_text("jafar", "en")
+	_check(jafar.contains("25") and jafar.contains("45%") and jafar.contains("2.4"), "Jafar facts: 25 damage, Mystic Shield -45% for 2.4 s")
+	var jq := GeniePrompt.analyze("What is Jafar's special ability?", {})
+	_check(GeniePrompt.validate_reply("Jafar's special ability is the Shadow Orb. It also activates Mystic Shield, reducing damage taken by 45% for 2.4 seconds.", jq)["ok"], "Correct recorded Jafar answer accepted")
+	_check(GeniePrompt.validate_reply("Jafar's special ability is Wind Magic.", jq)["reason"] == "wrong_ability:aladdin", "Aladdin's Wind Magic credited to Jafar is rejected")
+	var jar := GeniePrompt.analyze("ما هي القدرة الخاصة لجعفر؟", {})
+	_check(GeniePrompt.validate_reply("يستخدم جعفر دوامة الرياح.", jar)["reason"] == "wrong_ability:jasmine", "Arabic: Jasmine's Wind Spin credited to Jafar is rejected")
+	_check(GeniePrompt.validate_reply("يطلق جعفر كرة الظل ويفعّل الدرع السحري.", jar)["ok"], "Arabic: Jafar's own abilities accepted")
+	# 4) Arabic ability facts read naturally and keep the exact numbers.
+	var jafar_ar := GameKnowledge.get_special_text("jafar", "ar")
+	_check(jafar_ar.contains("ضرراً مقداره 25") and jafar_ar.contains("2.1 ثانية") and jafar_ar.contains("45%") and jafar_ar.contains("2.4 ثانية"), "Arabic Jafar facts: natural wording with 25 damage, 2.1 s, -45% for 2.4 s")
+	_check(not jafar_ar.contains("لـ") and not jafar_ar.contains(" ضرر،"), "Arabic ability facts avoid the old stiff phrasing")
+	_check(GameKnowledge.get_special_text("jasmine", "ar").contains("1.75 ثانية"), "Arabic Jasmine cooldown keeps both decimals (1.75)")
+	# 5) Plain list questions are answered from the verified roster / arena list.
+	var roster_ar := GeniePrompt.analyze("من هم المقاتلون؟", {})
+	_check(GeniePrompt.is_verified(roster_ar) and GameKnowledge.get_verified_answer("character_info", {}, "ar").contains("ياسمين"), "Roster question is verified and spells ياسمين correctly")
+	var arenas_ar := GeniePrompt.analyze("ما هي الساحات في اللعبة؟", {})
+	_check(GeniePrompt.is_verified(arenas_ar) and GameKnowledge.get_verified_answer("arena_info", {}, "ar").contains("الصحراء العربية"), "Arena list question is verified and lists all 4 arenas")
+	_check(not GeniePrompt.is_verified(GeniePrompt.analyze("Tell me about Jasmine.", {})) and not GeniePrompt.is_verified(jq), "Questions about one fighter still go to the local model")
+	# 6) Voice hints name the launcher this build has (source checkouts keep Run_Game.bat).
+	var assistant: GDScript = load("res://scripts/ai/GenieAssistant.gd")
+	_check(assistant._launcher_text("Start with Run_Game.bat.") == "Start with Run_Game.bat.", "Source build keeps the Run_Game.bat hint")
 
 
 func _test_schema() -> void:

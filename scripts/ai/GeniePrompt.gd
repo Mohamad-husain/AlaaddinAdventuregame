@@ -17,7 +17,21 @@ const INTENTS: Array[String] = [
 ]
 
 ## Intents answered directly from GameKnowledge (exact facts; no LLM paraphrasing).
-const VERIFIED_INTENTS: Array[String] = ["game_controls", "out_of_scope"]
+## Match rules are deterministic: a small model once tied the round timer to the whole match.
+const VERIFIED_INTENTS: Array[String] = ["game_controls", "match_rules", "out_of_scope"]
+
+## Text that only exists in our prompt. A reply containing it is repeating its instructions.
+const _PROMPT_LEAK_MARKERS: Array[String] = [
+	"game facts", "player question", "you are the genie", "genie of the lamp, the cheerful guide",
+	"<<<", ">>>", "answer in english", "answer in arabic", "reply with 2 to 4",
+	"أنت جني", "انت جني", "المرشد المرح", "أجب باللغة",
+]
+
+## Claims that contradict MatchManager._resolve_timeout_round (higher health wins on time).
+const _WRONG_TIMEOUT_CLAIMS: Array[String] = [
+	"lower health wins", "less health wins", "least health wins", "lowest health wins",
+	"الصحة الأقل", "الصحة الأدنى", "أقل صحة", "الأقل صحة",
+]
 
 const SYSTEM_PROMPT := """You are the Genie of the Lamp, the cheerful guide inside the video game "Aladdin: Battle of Agrabah".
 Personality: warm, playful and a little theatrical. You may add one short magical phrase, but the facts always come first.
@@ -216,6 +230,20 @@ static func is_verified_intent(intent: String) -> bool:
 	return VERIFIED_INTENTS.has(intent)
 
 
+## Like is_verified_intent, but also covers plain list questions ("who are the fighters?",
+## "what are the arenas?"): the model misspelled a name and dropped arenas from these lists.
+static func is_verified(analysis: Dictionary) -> bool:
+	var intent := str(analysis.get("intent", ""))
+	if is_verified_intent(intent):
+		return true
+	var entities: Dictionary = analysis.get("entities", {})
+	if intent == "character_info":
+		return entities.get("characters", []).is_empty()
+	if intent == "arena_info":
+		return entities.get("arenas", []).is_empty()
+	return false
+
+
 # ---------------------------------------------------------------------------
 # Prompt construction
 # ---------------------------------------------------------------------------
@@ -224,9 +252,7 @@ static func build_user_message(question: String, analysis: Dictionary) -> String
 	var lang := str(analysis.get("language", "en"))
 	var facts := GameKnowledge.get_facts(str(analysis.get("intent", "general_game")), analysis.get("entities", {}), lang)
 	var lines: Array[String] = ["GAME FACTS:"]
-	if lang == "ar":
-		# Gives the model the correct Arabic names to copy instead of inventing them.
-		lines.append("- أنت جني المصباح، المرشد المرح في لعبة «علاء الدين: معركة أغرابة».")
+	# Only facts go here. A persona sentence in this block was copied into Arabic replies.
 	for f in facts:
 		lines.append("- " + f)
 	lines.append("")
@@ -348,6 +374,13 @@ static func validate_reply(reply: String, analysis: Dictionary) -> Dictionary:
 		return {"ok": false, "reason": "wrong_language"}
 	if _contains_cjk(text):
 		return {"ok": false, "reason": "cjk_characters"}
+	var lowered := text.to_lower()
+	for marker in _PROMPT_LEAK_MARKERS:
+		if lowered.contains(marker):
+			return {"ok": false, "reason": "prompt_leak"}
+	for claim in _WRONG_TIMEOUT_CLAIMS:
+		if lowered.contains(claim):
+			return {"ok": false, "reason": "wrong_rule"}
 
 	var entities: Dictionary = analysis.get("entities", {})
 	var asked: Array = entities.get("characters", [])
@@ -365,6 +398,10 @@ static func validate_reply(reply: String, analysis: Dictionary) -> Dictionary:
 				mentions_other = true
 		if mentions_other and not mentions_asked:
 			return {"ok": false, "reason": "wrong_character"}
+		# Abilities must belong to a fighter the player asked about (e.g. no Wind Magic for Jafar).
+		var owner := _ability_owner_in(lowered, asked)
+		if not owner.is_empty():
+			return {"ok": false, "reason": "wrong_ability:" + owner}
 
 	# Every number in the answer must come from the verified facts or the question.
 	var facts := GameKnowledge.get_facts(str(analysis.get("intent", "general_game")), entities, lang)
@@ -387,6 +424,24 @@ static func validate_reply(reply: String, analysis: Dictionary) -> Dictionary:
 			if not source_text.contains(w):
 				return {"ok": false, "reason": "untranslated_word:" + w}
 	return {"ok": true, "reason": ""}
+
+
+## Returns the id of a fighter whose ability is named in `low` although only `asked` were asked about.
+static func _ability_owner_in(low: String, asked: Array) -> String:
+	for cid in GameKnowledge.CHARACTER_IDS:
+		if asked.has(cid):
+			continue
+		var data = GameKnowledge.get_character(cid)
+		if data == null:
+			continue
+		for ability in data.ability_names:
+			var names: Array[String] = [str(ability).to_lower()]
+			if GameKnowledge.ABILITY_NAMES_AR.has(ability):
+				names.append(str(GameKnowledge.ABILITY_NAMES_AR[ability]))
+			for n in names:
+				if low.contains(n):
+					return cid
+	return ""
 
 
 static func arabic_ratio(text: String) -> float:

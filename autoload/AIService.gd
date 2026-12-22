@@ -392,7 +392,7 @@ func ask(raw_prompt: String) -> Dictionary:
 	var response: Dictionary = {}
 
 	# 1) Exact-fact intents: answer straight from verified game data.
-	if GeniePrompt.is_verified_intent(intent):
+	if GeniePrompt.is_verified(analysis):
 		response = _knowledge_response(analysis, "knowledge", {"reason": "verified_intent"})
 
 	# 2) Cache (only for questions that do not depend on conversation history).

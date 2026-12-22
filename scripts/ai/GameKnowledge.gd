@@ -208,12 +208,13 @@ static func get_special_text(cid: String, lang: String = "en") -> String:
 	var fast := FAST_PROJECTILE_IDS.has(cid)
 	var n := character_name(cid, lang)
 	if lang == "ar":
-		var t := "القدرة الخاصة لـ%s تطلق قذيفة %s تسبب %d ضرر، وتكلف %d طاقة مع فترة انتظار %.2f ثانية" % [n, ability_name(main_ability, lang), dmg, cost, cd]
-		t += "، وهي قذيفة سريعة." if fast else "."
+		# Written as natural Modern Standard Arabic: the model copies this wording.
+		var t := "القدرة الخاصة لدى %s هي %s، وهي قذيفة تُسبب ضرراً مقداره %d وتكلّف %d من الطاقة، ويمكن استخدامها مجدداً بعد %s ثانية" % [n, ability_name(main_ability, lang), dmg, cost, _trim_num(cd)]
+		t += "، وهي من القذائف السريعة." if fast else "."
 		if kind == "shadow_orb":
-			t += " كما تفعّل الدرع السحري (Mystic Shield) الذي يقلل الضرر المتلقى بنسبة %d%% لمدة %.1f ثانية." % [MYSTIC_SHIELD_REDUCTION_PCT, MYSTIC_SHIELD_SECONDS]
+			t += " وعند استخدامها يُفعّل %s الدرع السحري (Mystic Shield) الذي يقلل الضرر الذي يتلقاه بنسبة %d%% لمدة %s ثانية." % [n, MYSTIC_SHIELD_REDUCTION_PCT, _trim_num(MYSTIC_SHIELD_SECONDS)]
 		elif kind == "royal_spin":
-			t += " كما تطلق دوامة رياح (Wind Spin) قريبة المدى تسبب %d ضرر." % int(round(dmg * WIND_SPIN_DAMAGE_FACTOR))
+			t += " كما تُطلق %s دوامة رياح (Wind Spin) قريبة المدى تُسبب ضرراً مقداره %d." % [n, int(round(dmg * WIND_SPIN_DAMAGE_FACTOR))]
 		return t
 	var e := "%s's special fires a %s projectile that deals %d damage. It costs %d energy and has a %.2f second cooldown" % [n, main_ability, dmg, cost, cd]
 	e += (", and it is one of the fast projectiles." if fast else ".")
@@ -456,7 +457,13 @@ static func get_verified_answer(intent: String, entities: Dictionary, lang: Stri
 				al.append(get_arena_text(aid, lang))
 			return "\n".join(al)
 		"match_rules":
-			return get_rules_text(lang) + " " + get_energy_text(lang)
+			var topics: Array = entities.get("topics", [])
+			var rule_parts: Array[String] = [get_rules_text(lang)]
+			if topics.has("energy") or topics.has("combat"):
+				rule_parts.append(get_energy_text(lang))
+			if topics.has("combat"):
+				rule_parts.append(get_combat_tips_text(lang))
+			return " ".join(rule_parts)
 		"game_modes":
 			return get_modes_text(lang) + " " + get_difficulty_text(lang) + " " + get_combat_ai_text(lang) + " " + get_genie_ai_text(lang)
 		"settings":
@@ -498,6 +505,14 @@ static func get_suggestions(intent: String, lang: String = "en") -> Array[String
 	for s in picked:
 		out.append(str(s))
 	return out
+
+
+## 2.10 -> "2.1", 1.75 -> "1.75", 2.0 -> "2" (keeps every significant digit, drops padding zeros).
+static func _trim_num(v: float) -> String:
+	var t := "%.2f" % v
+	while t.contains(".") and (t.ends_with("0") or t.ends_with(".")):
+		t = t.substr(0, t.length() - 1)
+	return t
 
 
 static func _num(v: float) -> String:
