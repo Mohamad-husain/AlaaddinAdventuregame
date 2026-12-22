@@ -133,8 +133,18 @@ Hugging Face revision `a615a81362316d7b9f5a7a9c4313adfdf9b54588`, 1,117,320,736 
   input; injection phrases are detected and handled as out-of-scope; model output is display text only.
 - **Sampler**: temperature 0.25, top-p 0.9, repetition penalty 1.08, DRY anti-repetition, and a
   regex constraint that blocks CJK characters and Markdown symbols.
-- **Arabic**: Arabic facts and names, an Arabic identity line, a language-ratio check and a check
-  that Arabic answers contain no Latin words except names/keys found in the facts.
+- **Arabic**: Arabic facts and names written in natural Modern Standard Arabic (the model copies
+  the wording), a language-ratio check and a check that Arabic answers contain no Latin words
+  except names/keys found in the facts. The facts block holds facts only: an Arabic identity line
+  that used to sit there was repeated verbatim by the model (seen in the 2026-12-22 demo recording).
+- **Verified routing**: controls, match rules, plain roster and arena-list questions and
+  out-of-scope questions are answered straight from `GameKnowledge` (labelled **Verified Game
+  Guide**). The model once tied the round timer to the whole match and misspelled a fighter in a
+  list, so these deterministic answers no longer go through it.
+- **Answer checks** (`GeniePrompt.validate_reply`): language, CJK, prompt leakage (system prompt or
+  facts-block text in the reply), "lower health wins" claims, wrong character, abilities that belong
+  to a fighter the player did not ask about, unverified numbers and untranslated Latin words. A
+  failed check replaces the answer with verified data.
 
 ## 8. Caching and rate limiting
 
@@ -195,10 +205,10 @@ MIC pressed → SpeechRecorder.gd (Godot mic input, memory only, max 15 s)
 
 | Suite | Command | Result |
 |---|---|---|
-| Real-model inference | `Godot_console --headless --path . --script res://tests/test_ai_prompt.gd` | **23 passed, 0 failed**; 12/12 model answers kept after grounding. The model was found in `models/`, SHA-256-verified (≈ 3.6 s) and loaded automatically (≈ 3.2 s) |
+| Real-model inference | `Godot_console --headless --path . --script res://tests/test_ai_prompt.gd` | **23 passed, 0 failed**; 9/12 model answers kept after grounding on 2026-12-22 (12/12 earlier; rules questions are now verified answers). The model was found in `models/`, SHA-256-verified (≈ 3.6 s) and loaded automatically (≈ 3.2 s) |
 | Model provisioning | `... --script res://tests/test_model_provisioning.gd` | **63 passed, 0 failed**: missing/valid/corrupt detection, remembered verification, download with progress and non-blocking frames, checksum rejection, resume (`Range`), truncated connection + retry, server without `Range`, cancel/resume, duplicate (same process, second process lock, stale lock), offline, stall timeout, 404, wrong size, redirect, insufficient space, HTTPS enforcement, FAQ while downloading — all against an HTTP server inside the test on 127.0.0.1 with small generated files |
-| Pipeline / integration | `... --script res://tests/test_ai_integration.gd` | **163 passed, 0 failed**, including a fake local model through the real pipeline, labels, cloud-removal and loopback checks, and default + custom key layouts |
-| Genie UI (headless) | `... --script res://tests/test_genie_ui.gd` | **47 passed, 0 failed** (status panel for every state, progress text, buttons, layout fits 1280×720) |
+| Pipeline / integration | `... --script res://tests/test_ai_integration.gd` | **198 passed, 0 failed** (2026-12-22), including the demo regressions (prompt leak, timeout rule, ability ownership, Arabic wording, verified lists), quitting during a real model load, a fake local model through the real pipeline, labels, cloud-removal and loopback checks, and default + custom key layouts |
+| Genie UI (headless) | `... --script res://tests/test_genie_ui.gd` | **48 passed, 0 failed** (instant answers scroll into view, status panel for every state, progress text, buttons, layout fits 1280×720) |
 | Speech-to-text (Godot) | `... --script res://tests/test_stt.gd` | **33 passed, 0 failed, 1 skipped** (live clips not supplied) |
 | Voice service | `backend\.venv\Scripts\python.exe -m pytest -q backend\tests` | **53 passed, 6 skipped** (opt-in real Whisper); non-loopback network blocked |
 | Real Whisper (opt-in) | `GENIE_STT_REAL=1 ... -k real` | **2 passed, 4 skipped** (clips not supplied): the cached model loads with external network blocked |
@@ -220,8 +230,8 @@ since-removed Gemini path.)
 - The first launch needs internet and ≈ 1.12 GB (plus ≈ 0.7 GB for voice); afterwards everything
   works offline.
 - The 1.5B local model's Arabic is understandable but sometimes awkward. The grounding check
-  catches wrong facts, not style, and is heuristic; controls are therefore always answered from
-  verified data.
+  catches wrong facts, not style, and is heuristic; controls, match rules and the fighter and
+  arena lists are therefore always answered from verified data.
 - Speech-to-text needs Python 3.9–3.13 and the voice service; on CPU a transcription takes about
   1.5–5 s. Whisper `small` sometimes misspells Arabic names (the player can edit the text).
 - Microphone start-up takes ~0.3 s; words spoken immediately after pressing MIC can be cut.

@@ -35,6 +35,15 @@ var _voice := VoiceService.new()
 
 # Speech-to-text: "idle" -> "recording" (player pressed MIC) -> "transcribing" -> "idle"
 const MIC_LANGS := ["auto", "en", "ar"]
+## Source checkouts start with Run_Game.bat; exported releases ship a different launcher and a
+## README instead of docs/. Rewrites hint text so players are pointed at files they actually have.
+static func _launcher_text(text: String) -> String:
+	if not OS.has_feature("template"):
+		return text
+	var launcher := "Start with Voice.command" if OS.get_name() == "macOS" else "Play_With_Voice.bat"
+	return text.replace("Run_Game.bat", launcher).replace("docs/AI_SETUP.md", "README.txt")
+
+
 const MIC_ERRORS := {
 	"input_disabled": "Microphone input is disabled in this build.",
 	"no_audio_driver": "No audio device is available for the microphone.",
@@ -79,6 +88,9 @@ var _voice_poll_running := false
 
 func _ready() -> void:
 	AudioManager.play_bgm("bgm_menu")
+	# Scroll once the chat has been laid out. Scrolling right after adding a bubble uses the old
+	# height, so instant answers (verified guide, cache) used to stay below the visible area.
+	chat_scroll.get_v_scroll_bar().changed.connect(_scroll_to_bottom)
 	_setup_genie_sprite()
 	_set_suggestions(START_SUGGESTIONS)
 	prompt_input.max_length = GeniePrompt.MAX_INPUT_CHARS
@@ -224,7 +236,7 @@ func _setup_mic() -> void:
 	var err := SpeechRecorder.availability_error()
 	if not err.is_empty():
 		btn_mic.disabled = true
-		btn_mic.tooltip_text = str(MIC_ERRORS.get(err, err))
+		btn_mic.tooltip_text = _launcher_text(str(MIC_ERRORS.get(err, err)))
 	_update_mic_ui()
 
 
@@ -245,7 +257,7 @@ func _start_mic() -> void:
 	_voice.stop() # never record the Genie's own voice
 	var err := _recorder.start()
 	if not err.is_empty():
-		_set_status(str(MIC_ERRORS.get(err, "Microphone error: " + err)), Constants.COLOR_CRIMSON)
+		_set_status(_launcher_text(str(MIC_ERRORS.get(err, "Microphone error: " + err))), Constants.COLOR_CRIMSON)
 		return
 	_mic_state = "recording"
 	_update_mic_ui()
@@ -258,7 +270,7 @@ func _finish_mic() -> void:
 	if not bool(rec["ok"]):
 		_mic_state = "idle"
 		_update_mic_ui()
-		_set_status(str(MIC_ERRORS.get(rec["error"], "Microphone error.")), Constants.COLOR_GOLD_BRIGHT)
+		_set_status(_launcher_text(str(MIC_ERRORS.get(rec["error"], "Microphone error."))), Constants.COLOR_GOLD_BRIGHT)
 		return
 	_mic_state = "transcribing"
 	_update_mic_ui()
@@ -269,7 +281,7 @@ func _finish_mic() -> void:
 	_update_mic_ui()
 	if not bool(result["ok"]):
 		if result["error"] != "cancelled":
-			_set_status(str(MIC_ERRORS.get(result["error"], "Speech recognition failed.")), Constants.COLOR_GOLD_BRIGHT)
+			_set_status(_launcher_text(str(MIC_ERRORS.get(result["error"], "Speech recognition failed."))), Constants.COLOR_GOLD_BRIGHT)
 		return
 	_insert_transcript(str(result["text"]))
 
@@ -518,7 +530,7 @@ func _faq_reason_text() -> String:
 		"initializing":
 			return "Local AI is starting — answered from the Offline FAQ (non-AI)."
 		"plugin_missing":
-			return "Local AI engine (NobodyWho) not installed — Offline FAQ (non-AI). Run Run_Game.bat."
+			return _launcher_text("Local AI engine (NobodyWho) not installed — Offline FAQ (non-AI). Run Run_Game.bat.")
 		"missing", "paused", "failed":
 			return "Local AI model not installed — Offline FAQ (non-AI)."
 	return "Local AI could not answer — Offline FAQ (non-AI)."
@@ -569,7 +581,7 @@ func _update_local_ai_ui() -> void:
 			text = "Local model not installed — offline guide available."
 			color = Constants.COLOR_GOLD_BRIGHT
 		"plugin_missing":
-			text = "Local AI engine (NobodyWho) missing — offline guide available. Run Run_Game.bat."
+			text = _launcher_text("Local AI engine (NobodyWho) missing — offline guide available. Run Run_Game.bat.")
 			color = Constants.COLOR_CRIMSON
 		"disabled":
 			text = "Local AI disabled — offline guide available."
@@ -630,9 +642,9 @@ func _update_voice_label(status: Dictionary) -> void:
 			text = "Voice input: speech model unavailable (%s)." % str(status.get("error", "error")).replace("_", " ")
 			color = Constants.COLOR_CRIMSON
 		"unavailable":
-			text = "Voice input: speech package not installed (Run_Game.bat sets it up)."
+			text = _launcher_text("Voice input: speech package not installed (Run_Game.bat sets it up).")
 		"offline":
-			text = "Voice input: local voice service not running (start with Run_Game.bat). Typing works."
+			text = _launcher_text("Voice input: local voice service not running (start with Run_Game.bat). Typing works.")
 		_:
 			text = "Voice input: checking..."
 	voice_status_label.text = text

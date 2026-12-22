@@ -109,6 +109,17 @@ func _init() -> void:
 	_check(_last_bubble()["footer"] == "Source: Cache — Local AI", "Repeat labelled 'Cache — Local AI' (%s)" % _last_bubble()["footer"])
 	_remove_fake_local()
 
+	# 6b) Instant (verified) answers scroll into view once the chat has been laid out
+	for q in ["What are the match rules?", "كيف أفوز بالمباراة؟", "What are Player 2's controls?"]:
+		ai.rate_limiter.reset()
+		_send(q)
+		await _idle()
+	await process_frame
+	await process_frame
+	var scroll: ScrollContainer = ui.get_node("%ChatScroll")
+	var bar := scroll.get_v_scroll_bar()
+	_check(bar.max_value > bar.page and scroll.scroll_vertical >= int(bar.max_value - bar.page) - 2, "Newest instant answer is scrolled into view (%d of %d)" % [scroll.scroll_vertical, int(bar.max_value - bar.page)])
+
 	# 7) Offline FAQ button always works and is labeled non-AI
 	ui._on_faq_pressed()
 	last = _last_bubble()

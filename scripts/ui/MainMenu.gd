@@ -34,7 +34,7 @@ func _ready() -> void:
 	_wire_button(btn_play, _open_mode_dialog)
 	_wire_button(btn_genie, func(): SceneManager.go_to(Constants.ScreenId.GENIE_AI))
 	_wire_button(btn_settings, _open_settings_dialog)
-	_wire_button(btn_exit, func(): get_tree().quit())
+	_wire_button(btn_exit, func(): GameManager.quit_game())
 	_wire_button(btn_credits, func(): SceneManager.go_to(Constants.ScreenId.CREDITS))
 	btn_one_player.tooltip_text = "Player 1 fights a computer-controlled opponent (offline combat AI)."
 	_wire_button(btn_one_player, _open_difficulty_dialog)
