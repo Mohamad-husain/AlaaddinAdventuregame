@@ -70,6 +70,8 @@ func _test_messages() -> void:
 	var dl := Runtime.status_message("downloading", {"state": "downloading", "downloaded_bytes": 243106186, "total_bytes": 486212372})
 	_check(dl.begins_with("Downloading voice model... 50%") and dl.contains("486.2 MB"), "downloading -> 'Downloading voice model... 50%' with sizes (" + dl + ")")
 	_check(Runtime.status_message("downloading", {"state": "verifying"}) == "Checking the voice model...", "verifying -> checking message")
+	var wait := Runtime.status_message("downloading", {"state": "downloading", "phase": "waiting_retry", "retry_in_sec": 29.4, "downloaded_bytes": 0, "total_bytes": 486212372})
+	_check(wait.begins_with("Downloading voice model...") and wait.contains("no internet connection") and wait.contains("30 s"), "offline retry -> says it retries ('%s')" % wait)
 	_check(Runtime.status_message("ready") == "Voice ready.", "ready -> 'Voice ready.'")
 	_check(Runtime.status_message("error", {}, "offline").contains("no internet connection"), "offline error explained")
 	_check(Runtime.status_message("error", {}, "disk_full").contains("disk space"), "disk full explained")

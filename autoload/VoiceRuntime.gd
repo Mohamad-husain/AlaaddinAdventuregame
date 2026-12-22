@@ -181,6 +181,9 @@ static func status_message(p: String, stt: Dictionary = {}, error: String = "") 
 		"downloading":
 			if str(stt.get("state", "")) == "verifying":
 				return "Checking the voice model..."
+			if str(stt.get("phase", "")) == "waiting_retry":
+				# The service could not reach the download server; it retries by itself.
+				return "Downloading voice model... no internet connection, retrying in %d s. Typing works meanwhile." % maxi(1, ceili(float(stt.get("retry_in_sec", 0))))
 			var done := float(stt.get("downloaded_bytes", 0))
 			var total := float(stt.get("total_bytes", 0))
 			if total > 0.0:
