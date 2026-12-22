@@ -236,7 +236,7 @@ Latest results (2026-12-16, Windows 11, RTX 3050):
 | BattleTestSuite | 313 checks, 0 failures | automated |
 | BotAITest (VS AI: menu flow, 16 fighter/arena pairs in both modes, input isolation, pause, rounds, rules, reaction time, difficulty, hazards) | 80 passed, 0 failed | automated, real matches, fixed seeds |
 | test_model_provisioning | 63 passed, 0 failed | automated, local HTTP test server, small generated files |
-| test_ai_integration | 189 passed, 0 failed (2026-12-22, adds prompt-leak, timeout-rule, ability-ownership and Arabic-wording regressions) | automated, fake local model + real pipeline |
+| test_ai_integration | 198 passed, 0 failed (2026-12-22, adds prompt-leak, timeout-rule, ability-ownership, Arabic-wording and shutdown-during-model-load regressions) | automated, fake local model + real pipeline |
 | test_genie_ui | 48 passed, 0 failed (2026-12-22, adds instant-answer scrolling) | automated, headless |
 | test_stt | 33 passed, 0 failed, 1 skipped (live clips not supplied) | automated |
 | backend pytest | 53 passed, 6 skipped (opt-in real Whisper) | non-loopback network blocked |
@@ -244,7 +244,7 @@ Latest results (2026-12-16, Windows 11, RTX 3050):
 | test_ai_prompt | 23 passed, 0 failed (2026-12-22); 9/12 model answers kept, the rest replaced by verified data | real local model, found and SHA-256-verified by the game |
 | `--smoke-test-ai` | PASS | real local model |
 | `Run_Game.bat` | game started, voice service started/reused (port 8001 when 8000 was busy), stopped when the game closed | scripted run on the test PC |
-| Exported Windows build (2026-12-22, release ZIP extracted outside the project) | `--smoke-test` PASS before any model existed; first launch downloaded the 1.12 GB model into `user://models` and SHA-256-verified it; `--smoke-test-ai` PASS with a real local answer; `Play_With_Voice.bat` path started the voice service on 127.0.0.1 and stopped it when the game closed | automated runs of the exported exe |
+| Exported Windows build (2026-12-22, release ZIP extracted outside the project) | `--smoke-test` PASS before any model existed; first launch downloaded the 1.12 GB model into `user://models` and SHA-256-verified it; `--smoke-test-ai` PASS with a real local answer; `Play_With_Voice.bat` path started the voice service on 127.0.0.1 and stopped it when the game closed. With the model installed, after the shutdown fix: `--smoke-test` and `--smoke-test-ai` exit with code 0 (3 runs each, windowed and headless), and closing the window 0.3–20 s after launch exits with code 0 | automated runs of the exported exe |
 | macOS export (2026-12-22) | bundle, Universal arm64+x86_64 binary, both NobodyWho dylibs, ad-hoc signatures and ZIP permissions inspected on Windows | **not run on a Mac** |
 
 The real first-launch download of the 1.12 GB model was run once, by the exported Windows build

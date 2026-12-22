@@ -71,6 +71,11 @@ var _active_request_id: int = -1
 var _local_gen_rid: int = -1
 var _local_timed_out: bool = false
 var _pending_auto_load: bool = false
+## NobodyWho create() tasks (model or chat) still running. They cannot be cancelled, and the
+## engine hangs or crashes if it shuts down while one is pending, so quitting waits for them.
+var _native_tasks: int = 0
+var _shutting_down: bool = false
+const SHUTDOWN_WAIT_SEC := 20.0
 var _voice_status: Dictionary = {"state": "unknown"}
 var _voice_http: AIHttpClient = null
 
@@ -225,7 +230,7 @@ func _in_match() -> bool:
 ## A verified model just became available (found at startup or finished downloading):
 ## initialize it right away, unless a match is running (then right after the match).
 func _on_model_ready(_path: String) -> void:
-	if not auto_initialize or not local_model_enabled or not is_plugin_available() or is_model_loaded() or _is_loading:
+	if _shutting_down or not auto_initialize or not local_model_enabled or not is_plugin_available() or is_model_loaded() or _is_loading:
 		return
 	if _in_match():
 		_pending_auto_load = true
@@ -259,6 +264,8 @@ func load_model(override_path: String = "") -> bool:
 	if not is_plugin_available():
 		_last_error = "NobodyWho GDExtension is not loaded."
 		model_load_failed.emit(_last_error)
+		return false
+	if _shutting_down:
 		return false
 	if _is_loading:
 		# Another caller is already loading: wait for it instead of failing.
@@ -295,7 +302,12 @@ func load_model(override_path: String = "") -> bool:
 	}
 	# Resolve optional GDExtension classes dynamically so the game can still start
 	# when the native NobodyWho library has not been installed yet.
+	_native_tasks += 1
 	var loaded_model = await ClassDB.class_call_static("NobodyWhoModel", "create", target_path, model_cfg)
+	_native_tasks -= 1
+	if _shutting_down:
+		_is_loading = false
+		return false
 	if loaded_model == null:
 		_is_loading = false
 		_last_error = "Failed to load GGUF model from: %s" % target_path
@@ -313,7 +325,12 @@ func load_model(override_path: String = "") -> bool:
 			"target": 0.6,
 		},
 	}
+	_native_tasks += 1
 	var loaded_chat = await ClassDB.class_call_static("NobodyWhoChat", "create", loaded_model, chat_cfg)
+	_native_tasks -= 1
+	if _shutting_down:
+		_is_loading = false
+		return false
 	if loaded_chat == null:
 		_is_loading = false
 		_last_error = "Model loaded, but failed to initialize NobodyWhoChat context."
@@ -341,6 +358,25 @@ func _build_sampler() -> Variant:
 	if constrained != null:
 		b = constrained
 	return b.dist()
+
+
+## True while a NobodyWho model or chat is being created.
+func has_pending_native_task() -> bool:
+	return _native_tasks > 0
+
+
+## Call before the game quits (GameManager.quit_game does): stops new model loads, waits for a
+## NobodyWho task that is still running, then releases the model. Returns false only if the
+## wait hit max_wait_sec.
+func prepare_for_shutdown(max_wait_sec: float = SHUTDOWN_WAIT_SEC) -> bool:
+	_shutting_down = true
+	_pending_auto_load = false
+	var deadline := Time.get_ticks_msec() + int(max_wait_sec * 1000.0)
+	while _native_tasks > 0 and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	var finished := _native_tasks == 0
+	release_model()
+	return finished
 
 
 func release_model() -> void:

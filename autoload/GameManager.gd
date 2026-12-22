@@ -40,12 +40,33 @@ var _arenas: Dictionary = {}
 var _arena_order: Array[String] = ["marketplace", "palace", "cave", "desert"]
 
 
+var _quitting: bool = false
+
+
 func _ready() -> void:
+	# Closing the window goes through quit_game() so the Genie's model loader can finish first.
+	get_tree().set_auto_accept_quit(false)
 	_load_catalogs()
 	load_player_data()
 	var uargs := OS.get_cmdline_user_args()
 	if "--smoke-test" in uargs or "--smoke-test-ai" in uargs:
 		call_deferred("_run_smoke_test", "--smoke-test-ai" in uargs)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+
+## Quits the game safely. A NobodyWho model load cannot be cancelled, and quitting while one
+## runs (for example in the first seconds after launch) crashes or hangs the engine, so this
+## waits for it via AIService.prepare_for_shutdown() before calling SceneTree.quit().
+func quit_game(exit_code: int = 0) -> void:
+	if _quitting:
+		return
+	_quitting = true
+	await AIService.prepare_for_shutdown()
+	get_tree().quit(exit_code)
 
 
 func _run_smoke_test(test_ai: bool) -> void:
@@ -76,7 +97,7 @@ func _run_smoke_test(test_ai: bool) -> void:
 		AIService.release_model()
 
 	print("SMOKE_TEST_RESULT=", "PASS" if (scenes_ok and ai_ok) else "FAIL")
-	get_tree().quit(0 if (scenes_ok and ai_ok) else 1)
+	quit_game(0 if (scenes_ok and ai_ok) else 1)
 
 
 func _load_catalogs() -> void:

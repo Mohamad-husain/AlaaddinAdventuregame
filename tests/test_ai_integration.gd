@@ -57,6 +57,7 @@ func _init() -> void:
 	await _test_local_pipeline_with_fake_chat()
 	await _test_http_timeout_and_cancel()
 	_test_no_cloud_no_env()
+	await _test_shutdown_waits_for_model_tasks()
 	_restore_live_bindings()
 
 	print("\nAI_INTEGRATION passed=%d failed=%d skipped=%d" % [_passed, _failed, _skipped])
@@ -648,6 +649,61 @@ func _test_http_timeout_and_cancel() -> void:
 	accept_timer.queue_free()
 	http.queue_free()
 	server.stop()
+
+
+## Quitting while NobodyWho creates a model or chat crashes or hangs the engine (seen as an
+## access violation when the window was closed in the first seconds after launch), so every
+## quit path waits for those tasks. Runs last: it leaves AIService in shutdown mode.
+func _test_shutdown_waits_for_model_tasks() -> void:
+	print("[service] shutdown waits for model loading")
+	ai.release_model()
+	# Simulated task: prepare_for_shutdown() must not return while one is pending.
+	ai._native_tasks = 1
+	var state := {"done": false, "ok": false}
+	var waiter := func():
+		state["ok"] = await ai.prepare_for_shutdown(5.0)
+		state["done"] = true
+	waiter.call()
+	for i in 5:
+		await process_frame
+	_check(not state["done"], "Shutdown keeps waiting while a model task is running")
+	ai._native_tasks = 0
+	for i in 3:
+		await process_frame
+	_check(state["done"] and state["ok"], "Shutdown continues as soon as the model task finishes")
+	var started: bool = await ai.load_model()
+	_check(not started and not ai.is_loading() and not ai.has_pending_native_task(), "No new model load starts once shutdown has begun")
+	ai._on_model_ready("")
+	_check(not ai.is_loading() and not ai.has_pending_native_task(), "A model that becomes ready during shutdown is not loaded")
+	# A task that never finishes cannot keep the game open forever.
+	ai._native_tasks = 1
+	var t0 := Time.get_ticks_msec()
+	var ok_timeout: bool = await ai.prepare_for_shutdown(0.2)
+	_check(not ok_timeout and Time.get_ticks_msec() - t0 < 2000, "Shutdown gives up after its time limit")
+	ai._native_tasks = 0
+	# Every way to quit the game goes through GameManager.quit_game().
+	var gm_src := FileAccess.get_file_as_string("res://autoload/GameManager.gd")
+	_check(gm_src.contains("set_auto_accept_quit(false)") and gm_src.contains("NOTIFICATION_WM_CLOSE_REQUEST") and gm_src.contains("await AIService.prepare_for_shutdown()"), "Closing the window waits for AIService before quitting")
+	var direct: Array = []
+	for f in ["res://scripts/ui/MainMenu.gd", "res://autoload/GameManager.gd", "res://autoload/SceneManager.gd"]:
+		var src := FileAccess.get_file_as_string(f).replace("\r", "")
+		for line in src.split("\n"):
+			if line.contains("get_tree().quit(") and not line.strip_edges().begins_with("#") and not (f.ends_with("GameManager.gd") and line.contains("get_tree().quit(exit_code)")):
+				direct.append(f.get_file() + ": " + line.strip_edges())
+	_check(direct.is_empty(), "Game code quits only through GameManager.quit_game() %s" % [direct])
+	# Real model: interrupt an actual load with a shutdown, as closing the window early does.
+	ai._shutting_down = false
+	if not ai.is_plugin_available() or not FileAccess.file_exists(ProjectSettings.globalize_path("res://models/" + Constants.DEFAULT_MODEL_FILENAME)):
+		_skip("Real model not installed: live shutdown-during-load check skipped")
+		ai._shutting_down = true
+		return
+	ai.load_model()
+	var wait_start := Time.get_ticks_msec()
+	while not ai.has_pending_native_task() and Time.get_ticks_msec() - wait_start < 30000:
+		await process_frame
+	_check(ai.has_pending_native_task(), "Real model load is in progress")
+	var live_ok: bool = await ai.prepare_for_shutdown()
+	_check(live_ok and not ai.has_pending_native_task() and not ai.is_model_loaded() and not ai.is_loading(), "Shutdown during a real model load waits for it and releases the model")
 
 
 func _test_no_cloud_no_env() -> void:

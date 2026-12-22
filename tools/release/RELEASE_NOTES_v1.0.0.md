@@ -8,8 +8,8 @@ Website: https://mohamad-husain.github.io/AlaaddinAdventuregame/
 
 | File | Platform | Size | SHA-256 |
 |---|---|---|---|
-| `Aladdin_Battle_of_Agrabah_Windows_x64.zip` | Windows 10/11, x86_64 | 102.6 MB (102,627,022 bytes) | `62c2211070b299b9b26071e1b5f7a4fe2971b4ec356492a1b89c46e068dbe42c` |
-| `Aladdin_Battle_of_Agrabah_macOS.zip` | macOS, Universal (Apple Silicon + Intel) | 153.0 MB (153,004,449 bytes) | `8e017ff7fceb668405a4e1cac035255c3d352550eb3924bf2c41cce609d4148f` |
+| `Aladdin_Battle_of_Agrabah_Windows_x64.zip` | Windows 10/11, x86_64 | 102.6 MB (102,627,856 bytes) | `bd2cee8b3f233971df4178b328d82ec43aae551d3c499501cf1b867f881893c9` |
+| `Aladdin_Battle_of_Agrabah_macOS.zip` | macOS, Universal (Apple Silicon + Intel) | 153.0 MB (153,005,290 bytes) | `c3af01a15fe51806c09e3b3ffb256a96593ca408114cf4c56ffe0914ad031e54` |
 
 `SHA256SUMS.txt` lists the same checksums.
 
